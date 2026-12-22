@@ -38,6 +38,7 @@ enum PeopleField: String, CaseIterable, Identifiable {
 
 struct Metadata {
     var name: String
+    var year = ""
     var show = ""
     var kind = "Movie"
     var season = ""
@@ -61,8 +62,27 @@ struct Metadata {
     enum Artwork: String, CaseIterable, Identifiable {
         case none = "No Artwork"
         case racing = "F1"
+        case portrait = "F1 · Driver portrait"
+        case grid = "F1 · Starting grid"
+        case visor = "F1 · Silver visor"
+        case helmet = "F1 · Green visor"
+        case driver = "F1 · Helmet and logo"
+        case cockpit = "F1 · Cockpit detail"
+        case track = "F1 · Track detail"
+        case closeup = "F1 · Driver close-up"
         case tv = "TV Sample"
         var id: Self { self }
+
+        var imageName: String? {
+            switch self {
+            case .racing, .portrait: return "F1"
+            case .grid, .track, .closeup: return "F1-Grid"
+            case .visor: return "F1-Visor"
+            case .helmet: return "F1-Helmet"
+            case .driver, .cockpit: return "F1-Driver"
+            case .none, .tv: return nil
+            }
+        }
     }
 }
 
@@ -112,7 +132,6 @@ struct Track: Identifiable {
 
 struct VideoDraft {
     let sourceName: String
-    var year = ""
     var metadata: Metadata
     var chapterTimes: [String] = []
     var duration = "—"
@@ -126,7 +145,7 @@ struct VideoDraft {
     }
 
     static var film: VideoDraft {
-        var info = Metadata(name: "F1")
+        var info = Metadata(name: "F1", year: "2025")
         info.tagline = "Let's ride."
         info.synopsis = "Racing legend Sonny Hayes is coaxed out of retirement to lead a struggling Formula 1 team—and mentor a young teammate."
         info.releaseDate = "6/25/25"
@@ -143,7 +162,7 @@ struct VideoDraft {
         ]
         info.advanced = ["Content ID": "911430", "Creation Date": "12/21/26", "Encoding Tool": "miFlicks 0.1"]
         return VideoDraft(
-            sourceName: "F1.mkv", year: "2025", metadata: info,
+            sourceName: "F1.mkv", metadata: info,
             chapterTimes: [
                 "00:00:00.000", "00:12:33.795", "00:20:37.862", "00:31:43.110",
                 "00:39:03.675", "00:50:21.227", "01:00:11.942", "01:09:59.028",
@@ -155,7 +174,7 @@ struct VideoDraft {
     }
 
     static var episode: VideoDraft {
-        var info = Metadata(name: "First Light")
+        var info = Metadata(name: "First Light", year: "2026")
         info.show = "The Night Shift"
         info.kind = "TV Show"
         info.season = "1"
@@ -163,7 +182,7 @@ struct VideoDraft {
         info.definition = "HD 1080p"
         info.artwork = .tv
         info.synopsis = "An observatory crew follows an unexpected signal across the night sky."
-        return VideoDraft(sourceName: "The.Night.Shift.S01E02.mp4", year: "2026", metadata: info,
+        return VideoDraft(sourceName: "The.Night.Shift.S01E02.mp4", metadata: info,
                           chapterTimes: ["00:00:00.000", "00:01:52.100", "00:17:22.480"],
                           duration: "00:41:12.000", stream: "H.264, 00:41:12.000, 8 Mbps")
     }

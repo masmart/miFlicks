@@ -4,13 +4,12 @@ struct MetadataInspector: View {
     @Bindable var item: QueueItem
     @State private var resetPresented = false
     @State private var search: Lookup?
-    @State private var filter = ""
+    @State private var galleryFromMenu = false
 
-    private enum Lookup: String, Identifiable {
+    private enum Lookup: String {
         case name = "Name"
         case show = "Show"
         case artwork = "Artwork"
-        var id: Self { self }
     }
 
     private let labelWidth: CGFloat = 168
@@ -49,16 +48,16 @@ struct MetadataInspector: View {
                     }
                 Spacer()
                 InspectorMenu {
-                    Button("Choose Sample Artwork…") { showLookup(.artwork) }
+                    Button("Choose Artwork…") { galleryFromMenu = true }
                     Button("Remove Artwork") { item.metadata.artwork = .none }
                         .disabled(item.metadata.artwork == .none)
                     Divider()
                     Button("Reset Metadata…") { resetPresented = true }
                 }
+                .popover(isPresented: $galleryFromMenu, arrowEdge: .trailing) {
+                    ArtworkPopover(selection: $item.metadata.artwork)
+                }
             }
-        }
-        .sheet(item: $search) { target in
-            lookupSheet(target)
         }
     }
 
@@ -84,7 +83,7 @@ struct MetadataInspector: View {
         pick("Definition", $item.metadata.definition, ["", "SD", "HD 720p", "HD 1080p", "4K"])
         row("Artwork", top: true) {
             HStack(alignment: .top, spacing: 4) {
-                Button { showLookup(.artwork) } label: {
+                Button { search = .artwork } label: {
                     ArtworkView(artwork: item.metadata.artwork)
                         .frame(width: 106, height: 60).clipped()
                 }
@@ -144,57 +143,28 @@ struct MetadataInspector: View {
     }
 
     private func lookupButton(_ target: Lookup) -> some View {
-        IconButton("magnifyingglass.circle.fill", "Find " + target.rawValue, width: 17, size: 11) {
-            showLookup(target)
+        let presented = Binding(
+            get: { search == target },
+            set: { visible in
+                if visible { search = target }
+                else if search == target { search = nil }
+            }
+        )
+        return IconButton("magnifyingglass.circle.fill", "Find " + target.rawValue, width: 17, size: 11) {
+            search = target
         }
-    }
-
-    private func showLookup(_ target: Lookup) {
-        filter = ""
-        search = target
-    }
-
-    private func lookupSheet(_ target: Lookup) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(target == .artwork ? "Choose Sample Artwork" : "Find Sample Metadata").font(.headline)
-            TextField("Filter samples", text: $filter).textFieldStyle(.roundedBorder)
-            let choices = [VideoDraft.film, .episode].filter {
-                let info = $0.metadata
-                return filter.isEmpty || (info.name + " " + info.show).localizedCaseInsensitiveContains(filter)
-            }
-            if choices.isEmpty {
-                Text("No matching sample").foregroundStyle(.secondary)
-            }
-            ForEach(choices, id: \.sourceName) { draft in
-                Button {
-                    if target == .artwork { item.metadata.artwork = draft.metadata.artwork }
-                    else { item.metadata = draft.metadata }
-                    search = nil
-                } label: {
-                    HStack(spacing: 12) {
-                        ArtworkView(artwork: draft.metadata.artwork).frame(width: 96, height: 54)
-                            .clipShape(RoundedRectangle(cornerRadius: 4))
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(draft.metadata.show.isEmpty ? draft.metadata.name : draft.metadata.show)
-                                .fontWeight(.medium)
-                            Text(draft.metadata.kind + " · " + draft.year).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Image(systemName: "chevron.right").foregroundStyle(.secondary)
-                    }
-                    .contentShape(Rectangle())
+        .popover(isPresented: presented, attachmentAnchor: .point(.leading), arrowEdge: .trailing) {
+            if target == .artwork {
+                ArtworkPopover(selection: $item.metadata.artwork)
+            } else {
+                MetadataLookupPopover(
+                    query: target == .show ? item.metadata.show : item.metadata.name,
+                    showsOnly: target == .show
+                ) { match in
+                    item.metadata = match.metadata(replacing: item.metadata)
                 }
-                .buttonStyle(.plain)
-            }
-            Divider()
-            HStack {
-                Text(target == .artwork ? "Changes artwork only." : "Replaces this item’s metadata.")
-                    .font(.caption).foregroundStyle(.secondary)
-                Spacer()
-                Button("Cancel") { search = nil }.keyboardShortcut(.cancelAction)
             }
         }
-        .padding(20).frame(width: 350)
     }
 }
 

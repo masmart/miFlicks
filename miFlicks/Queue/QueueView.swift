@@ -152,7 +152,7 @@ private struct QueueTile: View {
                 Text(item.displayName)
                     .font(.system(size: 11)).lineLimit(1).truncationMode(.middle)
                     .frame(width: 236, height: 15).padding(.top, 26)
-                Text(item.original.year)
+                Text(item.metadata.year)
                     .font(.system(size: 10)).frame(height: 13).padding(.top, 3)
             }
             .foregroundStyle(.white.opacity(0.59))
@@ -162,26 +162,41 @@ private struct QueueTile: View {
         .onHover { hovered = $0 }
         .allowsHitTesting(!item.loading)
         .help(item.original.sourceName)
-        .accessibilityLabel(item.displayName + " " + item.original.year)
+        .accessibilityLabel(item.displayName + " " + item.metadata.year)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
 struct ArtworkView: View {
     let artwork: Metadata.Artwork
-    private static let image: NSImage? = Bundle.main.url(forResource: "F1", withExtension: "jpg")
-        .flatMap { NSImage(contentsOf: $0) }
+    private static let images: [String: NSImage] = {
+        var images: [String: NSImage] = [:]
+        for name in Set(Metadata.Artwork.allCases.compactMap(\.imageName)) {
+            if let url = Bundle.main.url(forResource: name, withExtension: "jpg") {
+                images[name] = NSImage(contentsOf: url)
+            }
+        }
+        return images
+    }()
+
+    // Alternate framings of the supplied stills, shared by every preview size.
+    private var framing: (zoom: CGFloat, anchor: UnitPoint) {
+        switch artwork {
+        case .portrait: return (1.55, .topLeading)
+        case .cockpit: return (1.65, .leading)
+        case .track: return (1.5, .bottomLeading)
+        case .closeup: return (1.75, .topTrailing)
+        default: return (1, .center)
+        }
+    }
 
     var body: some View {
-        switch artwork {
-        case .racing:
-            if let image = Self.image {
-                Image(nsImage: image).resizable().interpolation(.high)
-                    .accessibilityLabel("F1 artwork")
-            } else {
-                placeholder
-            }
-        case .tv:
+        if let name = artwork.imageName, let image = Self.images[name] {
+            Image(nsImage: image).resizable().interpolation(.high)
+                .scaleEffect(framing.zoom, anchor: framing.anchor)
+                .clipped()
+                .accessibilityLabel(artwork.rawValue)
+        } else if artwork == .tv {
             ZStack {
                 LinearGradient(colors: [Color(red: 0.04, green: 0.08, blue: 0.2),
                                          Color(red: 0.21, green: 0.43, blue: 0.54)],
@@ -192,7 +207,7 @@ struct ArtworkView: View {
                 }
                 .foregroundStyle(.white)
             }
-        case .none:
+        } else {
             placeholder
         }
     }

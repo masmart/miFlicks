@@ -6,8 +6,6 @@ import XCTest
 final class WindowTests: XCTestCase {
     @MainActor
     func testInspectorLayoutsAtReferenceSize() async throws {
-        let artwork = try XCTUnwrap(Bundle.main.url(forResource: "F1", withExtension: "jpg"))
-        XCTAssertNotNil(NSImage(contentsOf: artwork))
         let model = Workspace()
         checkLayout(model, "Empty")
         let loading = model.insert([.film], loading: true)
@@ -19,6 +17,21 @@ final class WindowTests: XCTestCase {
         }
         model.inspectorVisible = false
         checkLayout(model, "Queue only")
+    }
+
+    @MainActor
+    func testLookupContentSizesAndArtworkResources() async throws {
+        let names = Set(Metadata.Artwork.allCases.compactMap(\.imageName))
+        XCTAssertEqual(names.count, 5)
+        for name in names {
+            let url = try XCTUnwrap(Bundle.main.url(forResource: name, withExtension: "jpg"), name)
+            XCTAssertNotNil(NSImage(contentsOf: url), name)
+        }
+
+        let titles = NSHostingView(rootView: MetadataLookupPopover(query: "F1") { _ in })
+        let gallery = NSHostingView(rootView: ArtworkPopover(selection: .constant(.racing)))
+        XCTAssertEqual(titles.fittingSize, NSSize(width: 420, height: 280))
+        XCTAssertEqual(gallery.fittingSize, NSSize(width: 420, height: 350))
     }
 
     @MainActor
