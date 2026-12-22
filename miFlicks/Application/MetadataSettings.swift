@@ -1,4 +1,21 @@
+import AppKit
+import CryptoKit
 import SwiftUI
+import UniformTypeIdentifiers
+
+extension CatalogCredentials {
+    static func openProfile(_ data: Data, code: String) throws -> CatalogCredentials {
+        let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard data.count <= 8192, let key = Data(base64Encoded: trimmed), key.count == 16 else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let box = try AES.GCM.SealedBox(combined: data)
+        let clear = try AES.GCM.open(box, using: SymmetricKey(data: key))
+        let credentials = try JSONDecoder().decode(CatalogCredentials.self, from: clear)
+        guard !credentials.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+        return credentials
+    }
+}
 
 private struct CatalogKey: EnvironmentKey {
     static let defaultValue = Catalog()
@@ -93,6 +110,7 @@ struct MetadataSettings: View {
                 .disabled(busy)
                 Divider()
                 HStack(spacing: 12) {
+                    Button("Import Keys…") { importKeys() }
                     Button("Test Connection") { run(test: true) }.disabled(cleaned.isEmpty && !preferences.useApple)
                     if busy { ProgressView().controlSize(.small) }
                     if let message {
@@ -116,6 +134,32 @@ struct MetadataSettings: View {
         keys = connection.credentials
         preferences = connection.catalog.preferences
         message = nil
+    }
+
+    @MainActor private func importKeys() {
+        let panel = NSOpenPanel()
+        panel.title = "Import Keys"
+        panel.message = "Select the .miflickskeys file and enter its unlock code. Click Save in Settings to store the keys in Keychain."
+        panel.allowedContentTypes = [UTType(filenameExtension: "miflickskeys") ?? .data]
+        panel.prompt = "Unlock"
+        let code = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+        code.placeholderString = "Unlock code"
+        panel.accessoryView = code
+        panel.isAccessoryViewDisclosed = true
+        defer { code.stringValue = "" }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let file = try FileHandle(forReadingFrom: url)
+            defer { try? file.close() }
+            let data = try file.read(upToCount: 8193) ?? Data()
+            keys = try CatalogCredentials.openProfile(data, code: code.stringValue)
+            message = nil
+        } catch {
+            failed = true
+            message = "Check the file and unlock code."
+        }
     }
 
     private func run(test: Bool) {

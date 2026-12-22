@@ -48,6 +48,8 @@ Apple lookup uses the [iTunes Search API](https://performance-partners.apple.com
 
 The app stores API credentials in macOS Keychain. TheTVDB login tokens live in memory. The language, provider choices and automatic lookup preference are saved locally. Clear the credential fields, turn off Apple search and click **Save** to disconnect. Never commit credentials to source control.
 
+If you have an encrypted `.miflickskeys` profile, open **Settings → Import Keys…**, choose the profile and paste its separate unlock code. Click **Unlock**, then **Save**. Canceling Settings leaves the existing Keychain entry intact. You can remove the profile after saving. Keep the unlock code separate from the profile. The profile is excluded from Git and the app bundle.
+
 With automatic lookup on, the selected service receives a title derived from the basename, the requested language where supported, and identifiers and episode numbers for detail requests. Manual text searches are sent after a short pause. Images load from provider servers. The app does not upload video contents or folder paths. Turn off **Identify videos when added** for manual lookup only.
 
 The app opens selected files read-only during inspection. The queue and edits are session-only. Removing an item leaves the video intact. Start previews progress only. Encoding, writing metadata into files, deleting files and adding to TV are outside this build.

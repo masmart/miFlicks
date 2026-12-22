@@ -3,6 +3,22 @@ import XCTest
 @testable import miFlicks
 
 final class CatalogTests: XCTestCase {
+    func testImportProfileRequiresCorrectCodeAndPreservesEmptyPIN() throws {
+        // External AES-GCM fixture using synthetic credentials, a 12-byte nonce and a 16-byte tag.
+        let code = "AAECAwQFBgcICQoLDA0ODw=="
+        let box = try XCTUnwrap(Data(base64Encoded: "AAECAwQFBgcICQoL6E7TowJ5ozsgtw+oDIEDad5WdoN+mZKdg0/TATYw1Ajn776O1rqVkCGZeYulpLz3tb040nDxUhl+BzzwkG40mb4Jk4fn8Dhu9YqaLBcXlC4="))
+        let imported = try CatalogCredentials.openProfile(box, code: code + "\n")
+        XCTAssertEqual(imported.tmdbToken, "sample-token")
+        XCTAssertEqual(imported.tvdbKey, "sample-key")
+        XCTAssertEqual(imported.tvdbPIN, "")
+        XCTAssertThrowsError(try CatalogCredentials.openProfile(box, code: ""))
+        let wrongCode = Data(repeating: 0, count: 16).base64EncodedString()
+        XCTAssertThrowsError(try CatalogCredentials.openProfile(box, code: wrongCode))
+        var damaged = box
+        damaged[12] ^= 1
+        XCTAssertThrowsError(try CatalogCredentials.openProfile(damaged, code: code))
+    }
+
     func testFilenamesAndNumericTitles() {
         let movie = MediaTitle.filename("/private/path/F1.2025.2160p.WEB-DL.HEVC.mkv")
         XCTAssertEqual(movie.name, "F1")

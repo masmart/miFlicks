@@ -126,7 +126,7 @@ extension Workspace {
             let url = inputs[offset].url
             let lane = offset % lanes.count
             let prior = lanes[lane]
-            let task = Task { @MainActor [weak self, weak item] in
+            let task = Task<Void, Never> { @MainActor [weak self, weak item] in
                 await prior?.value
                 guard let self, let item, !Task.isCancelled else { return }
                 defer {
@@ -144,7 +144,7 @@ extension Workspace {
                 let catalog = self.connection.catalog
                 let draft = item.original
                 let automatic = !catalog.isDemo && catalog.preferences.automatic
-                async let online: Metadata? = automatic ? try await catalog.identify(draft) : nil
+                async let online = Self.lookup(draft, using: automatic ? catalog : nil)
                 let file = await local
                 guard !Task.isCancelled else { return }
                 item.install(file)
@@ -157,20 +157,29 @@ extension Workspace {
                 // Chapters and tracks are editable while the catalog is responding.
                 // A manual metadata edit, queue removal or provider change takes priority.
                 let baseline = item.metadata
-                do {
-                    guard var info = try await online, !Task.isCancelled,
-                          self.connection.catalog.revision == catalog.revision,
-                          item.metadata == baseline else { return }
+                guard let result = await online, !Task.isCancelled,
+                      self.connection.catalog.revision == catalog.revision,
+                      item.metadata == baseline else { return }
+                switch result {
+                case .success(var info):
                     info.keepFileFields(from: baseline)
                     item.metadata = info
-                } catch {
-                    guard !Task.isCancelled, self.connection.catalog.revision == catalog.revision,
-                          item.metadata == baseline else { return }
+                case .failure(let error):
                     item.lookupMessage = error.localizedDescription
                 }
             }
             item.lookupTask = task
             lanes[lane] = task
+        }
+    }
+
+    // A provider failure belongs to this item. Waiting for the lane must never throw.
+    private static func lookup(_ draft: VideoDraft, using catalog: Catalog?) async -> Result<Metadata, Error>? {
+        guard let catalog else { return nil }
+        do {
+            return .success(try await catalog.identify(draft))
+        } catch {
+            return .failure(error)
         }
     }
 

@@ -7,3 +7,6 @@ xcuserdata/
 *.xcuserstate
 *.xcresult/
 .swiftpm/
+
+# Personal Keychain import profiles
+*.miflickskeys

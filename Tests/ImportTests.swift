@@ -96,6 +96,38 @@ final class ImportTests: XCTestCase {
         XCTAssertTrue(file.chapters.isEmpty && file.tracks.isEmpty)
     }
 
+    @MainActor
+    func testFailedLookupDoesNotBlockNextFileInSameLane() async throws {
+        let url = try fixture("mkv")
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let next = directory.appendingPathComponent("Arrival.2016.mkv")
+        try FileManager.default.copyItem(at: url, to: next)
+        let http = CatalogHTTP { request in
+            let components = URLComponents(url: try XCTUnwrap(request.url), resolvingAgainstBaseURL: false)
+            let term = components?.queryItems?.first { $0.name == "term" }?.value
+            guard term == "Arrival" else { throw URLError(.notConnectedToInternet) }
+            return (Data(#"{"results":[{"trackId":4,"trackName":"Arrival","releaseDate":"2016-11-11"}]}"#.utf8), 200)
+        }
+        let catalog = Catalog(preferences: CatalogPreferences(useApple: true), http: http)
+        let workspace = Workspace(connection: CatalogConnection(catalog: catalog))
+        // The first and fourth files share a lane in a three-lane import.
+        XCTAssertTrue(workspace.accept([url, url, url, next]))
+        let tasks: [Task<Void, Never>] = workspace.items.compactMap { $0.lookupTask }
+        XCTAssertEqual(tasks.count, 4)
+        for task in tasks { await task.value }
+        let first = try XCTUnwrap(workspace.items.first)
+        XCTAssertNotNil(first.lookupMessage)
+        XCTAssertEqual(first.chapters.count, 2)
+        let last = try XCTUnwrap(workspace.items.last)
+        XCTAssertEqual(last.metadata.name, "Arrival")
+        XCTAssertEqual(last.metadata.source, .apple)
+        XCTAssertNil(last.lookupMessage)
+        XCTAssertTrue(workspace.items.allSatisfy { $0.lookupTask == nil })
+        XCTAssertTrue(workspace.canStart)
+    }
+
     func testCodesAndFilenameNoise() {
         XCTAssertEqual(FileInspection.language("fa-IR"), "Persian")
         XCTAssertEqual(FileInspection.language("und"), "Unknown")
