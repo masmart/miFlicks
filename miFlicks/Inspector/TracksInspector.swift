@@ -1,0 +1,142 @@
+import SwiftUI
+
+struct TracksInspector: View {
+    @Bindable var item: QueueItem
+    @State private var searchPresented = false
+    @State private var query = ""
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollViewReader { reader in
+                InspectorScroll {
+                    InspectorSection("General") {
+                        FormRow(label: "") {
+                            Check(label: "Optimize for Web Streaming", value: $item.fastStart)
+                        }
+                        FormRow(label: "") {
+                            Check(label: "Large File Size Support", value: $item.largeFile)
+                        }
+                    }
+                    InspectorSection("Video Track") {
+                        Readout(label: "Input", value: item.original.stream)
+                        Readout(label: "Output", value: item.original.stream)
+                    }
+                    ForEach($item.tracks) { $track in
+                        let id = track.id
+                        TrackSection(track: $track, siblings: item.tracks) {
+                            item.removeTrack(id: id)
+                        }
+                        .id(id)
+                    }
+                }
+                .onChange(of: item.tracks.count) { old, new in
+                    if new > old, let id = item.tracks.last?.id {
+                        withAnimation { reader.scrollTo(id, anchor: .top) }
+                    }
+                }
+            }
+            InspectorFooter {
+                InspectorMenu(symbol: "plus", label: "Add track") {
+                    ForEach(Track.Kind.allCases) { kind in
+                        Button(kind.rawValue) { item.tracks.append(.example(kind)) }
+                    }
+                }
+                Spacer()
+                IconButton("magnifyingglass.circle.fill", "Find subtitle track") {
+                    query = ""
+                    searchPresented = true
+                }
+                .popover(isPresented: $searchPresented) { subtitlePicker }
+            }
+        }
+    }
+
+    private var subtitlePicker: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Add Sample Subtitle").font(.headline)
+            TextField("Filter languages", text: $query).textFieldStyle(.roundedBorder)
+            ScrollView {
+                VStack(spacing: 4) {
+                    ForEach(TrackSection.languages.filter { query.isEmpty || $0.localizedCaseInsensitiveContains(query) },
+                            id: \.self) { language in
+                        Button {
+                            var subtitle = Track.example(.subtitle)
+                            subtitle.language = language
+                            item.tracks.append(subtitle)
+                            searchPresented = false
+                        } label: {
+                            HStack {
+                                Text(language)
+                                Spacer()
+                                Image(systemName: "plus").foregroundStyle(.secondary)
+                            }
+                            .frame(height: 22).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }.padding(.trailing, 10)
+            }
+        }
+        .padding(14).frame(width: 230, height: 250)
+    }
+}
+
+private struct TrackSection: View {
+    @Binding var track: Track
+    let siblings: [Track]
+    let remove: () -> Void
+
+    static let languages = [
+        "English", "Persian", "Arabic", "Chinese", "Danish", "Dutch", "French", "German",
+        "Italian", "Japanese", "Korean", "Portuguese", "Russian", "Spanish", "Turkish", "Unknown"
+    ]
+
+    private var linkTitle: String {
+        switch track.kind {
+        case .stereo: return "Subtitle Track"
+        case .surround: return "Fallback Track"
+        case .subtitle: return "Forced Track"
+        }
+    }
+
+    private var targets: [Track] {
+        let kind: Track.Kind = track.kind == .surround ? .stereo : .subtitle
+        return siblings.filter { $0.kind == kind && $0.id != track.id }
+    }
+
+    var body: some View {
+        InspectorSection(track.kind.rawValue, remove: remove) {
+            Readout(label: "Input", value: track.input)
+            if track.kind != .subtitle { Readout(label: "Output", value: track.output) }
+            FormRow(label: "") {
+                Check(label: "Enabled", value: $track.enabled)
+                    .disabled(track.kind == .surround)
+            }
+            FormRow(label: "Language") {
+                Choice(label: "Language", value: $track.language, options: Self.languages)
+            }
+            if track.kind == .subtitle {
+                FormRow(label: "Text Encoding") {
+                    Choice(label: "Text Encoding", value: $track.encoding,
+                           options: ["Unicode (UTF-8)", "Unicode (UTF-16)", "Arabic (Windows-1256)", "Western (ISO-8859-1)"])
+                }
+            }
+            FormRow(label: linkTitle) {
+                Picker(linkTitle, selection: $track.linkedTrack) {
+                    Text("None").tag(nil as UUID?)
+                    ForEach(targets) { target in
+                        Text("\(target.kind.rawValue) (\(target.language))").tag(Optional(target.id))
+                    }
+                }
+                .labelsHidden().pickerStyle(.menu).controlSize(.small)
+                .frame(maxWidth: .infinity)
+                .disabled(targets.isEmpty)
+            }
+            if track.kind == .subtitle {
+                FormRow(label: "Forced") {
+                    Choice(label: "Forced", value: $track.forced, options: ["No", "Yes", "Some Samples"])
+                }
+            }
+        }
+    }
+}
