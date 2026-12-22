@@ -101,8 +101,8 @@ struct CatalogHTTP {
 }
 
 struct CatalogCredentials: Codable, Equatable {
-    var tmdbToken = ""
-    var tvdbKey = ""
+    var tmdbToken = "eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiI5YjczOTEzNDQxNDE5Y2EyMWJkMmY5YmY1NTI0ZmNkOCIsIm5iZiI6MTc5Nzg2ODEyNS4yMzYsInN1YiI6IjZiMjk0YTVkNjY3OGMyN2JmODc5MGE3YSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.vFeIIb4XwRquEOHO9wpH8_OreuYQgdSzZtgh9Yn5agw"
+    var tvdbKey = "f0726eac-5806-46bc-a48f-6c19146c21d2"
     var tvdbPIN = ""
 
     static let empty = CatalogCredentials(tmdbToken: "", tvdbKey: "", tvdbPIN: "")
