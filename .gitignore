@@ -1,0 +1,9 @@
+# Local build products and personal IDE state
+.DS_Store
+DerivedData/
+build/
+.build/
+xcuserdata/
+*.xcuserstate
+*.xcresult/
+.swiftpm/
