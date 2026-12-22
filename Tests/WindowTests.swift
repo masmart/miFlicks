@@ -21,7 +21,7 @@ final class WindowTests: XCTestCase {
 
     @MainActor
     func testLookupContentSizesAndArtworkResources() async throws {
-        let names = Set(Metadata.Artwork.allCases.compactMap(\.imageName))
+        let names = Set(Metadata.Artwork.samples.compactMap(\.imageName))
         XCTAssertEqual(names.count, 5)
         for name in names {
             let url = try XCTUnwrap(Bundle.main.url(forResource: name, withExtension: "jpg"), name)

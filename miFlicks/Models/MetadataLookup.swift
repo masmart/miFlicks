@@ -2,13 +2,19 @@ import Foundation
 
 /// A local search session. Moving the highlight never edits a queued video.
 struct MetadataLookup {
-    enum Language: String, CaseIterable {
+    enum Language: String, CaseIterable, Codable {
         case english = "English"
         case chinese = "Chinese"
         case hebrew = "Hebrew"
         case japanese = "Japanese"
         case persian = "Persian"
         case french = "French"
+        case arabic = "Arabic"
+        case german = "German"
+        case italian = "Italian"
+        case korean = "Korean"
+        case spanish = "Spanish"
+        case turkish = "Turkish"
     }
 
     struct Match: Identifiable {

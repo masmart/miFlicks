@@ -54,24 +54,38 @@ struct Metadata {
     var advisory = "None"
     var definition = ""
     var artwork: Artwork = .none
+    var images: [Artwork] = []
+    var source: MetadataSource?
+    var catalogID: String?
+    var storeLink: URL?
     var comment = ""
     var people: [PeopleField: [String]] = [:]
     var sorting: [String: String] = [:]
     var advanced: [String: String] = [:]
 
-    enum Artwork: String, CaseIterable, Identifiable {
-        case none = "No Artwork"
-        case racing = "F1"
-        case portrait = "F1 · Driver portrait"
-        case grid = "F1 · Starting grid"
-        case visor = "F1 · Silver visor"
-        case helmet = "F1 · Green visor"
-        case driver = "F1 · Helmet and logo"
-        case cockpit = "F1 · Cockpit detail"
-        case track = "F1 · Track detail"
-        case closeup = "F1 · Driver close-up"
-        case tv = "TV Sample"
+    enum Artwork: Identifiable, Hashable {
+        case none, racing, portrait, grid, visor, helmet, driver, cockpit, track, closeup, tv
+        case remote(URL)
+
+        static let samples: [Artwork] = [.racing, .portrait, .grid, .visor, .helmet, .driver,
+                                         .cockpit, .track, .closeup, .tv]
         var id: Self { self }
+        var rawValue: String {
+            switch self {
+            case .none: return "No Artwork"
+            case .racing: return "F1"
+            case .portrait: return "F1 · Driver portrait"
+            case .grid: return "F1 · Starting grid"
+            case .visor: return "F1 · Silver visor"
+            case .helmet: return "F1 · Green visor"
+            case .driver: return "F1 · Helmet and logo"
+            case .cockpit: return "F1 · Cockpit detail"
+            case .track: return "F1 · Track detail"
+            case .closeup: return "F1 · Driver close-up"
+            case .tv: return "TV Sample"
+            case .remote: return "Online artwork"
+            }
+        }
 
         var imageName: String? {
             switch self {
@@ -80,7 +94,7 @@ struct Metadata {
             case .visor: return "F1-Visor"
             case .helmet: return "F1-Helmet"
             case .driver, .cockpit: return "F1-Driver"
-            case .none, .tv: return nil
+            case .none, .tv, .remote: return nil
             }
         }
     }
@@ -137,11 +151,20 @@ struct VideoDraft {
     var duration = "—"
     var stream = "—"
     var sampleTracks: Bool = false
+    var isFile = false
 
-    // Only the basename enters the mock queue. We never keep a file URL or open the video.
+    // Only the basename enters the queue. We never keep a file URL or open the video.
     static func placeholder(for filename: String) -> VideoDraft {
-        let title = (filename as NSString).deletingPathExtension
-        return VideoDraft(sourceName: filename, metadata: Metadata(name: title))
+        let basename = (filename as NSString).lastPathComponent
+        let parsed = MediaTitle.filename(basename)
+        var info = Metadata(name: parsed.name, year: parsed.year)
+        if let number = parsed.number {
+            info.kind = "TV Show"
+            info.show = parsed.name
+            info.season = String(number.season)
+            info.episode = String(number.episode)
+        }
+        return VideoDraft(sourceName: basename, metadata: info, isFile: true)
     }
 
     static var film: VideoDraft {
@@ -193,6 +216,8 @@ final class QueueItem: Identifiable {
     let id = UUID()
     let original: VideoDraft
     var loading: Bool
+    var lookupMessage: String?
+    @ObservationIgnored var lookupTask: Task<Void, Never>?
     var output: OutputOptions
     var metadata: Metadata
     var chapters: [Chapter]
@@ -222,7 +247,12 @@ final class QueueItem: Identifiable {
     }
 
     var displayName: String {
-        metadata.name.isEmpty ? original.sourceName : metadata.name
+        if metadata.kind == "TV Show", let show = metadata.show.nonempty,
+           let part = EpisodeNumber(season: metadata.season, episode: metadata.episode) {
+            let title = metadata.name == show || metadata.name.isEmpty ? "" : " · " + metadata.name
+            return show + " · " + part.label + title
+        }
+        return metadata.name.isEmpty ? original.sourceName : metadata.name
     }
 
     func removeTrack(id: UUID) {

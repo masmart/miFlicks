@@ -171,7 +171,7 @@ struct ArtworkView: View {
     let artwork: Metadata.Artwork
     private static let images: [String: NSImage] = {
         var images: [String: NSImage] = [:]
-        for name in Set(Metadata.Artwork.allCases.compactMap(\.imageName)) {
+        for name in Set(Metadata.Artwork.samples.compactMap(\.imageName)) {
             if let url = Bundle.main.url(forResource: name, withExtension: "jpg") {
                 images[name] = NSImage(contentsOf: url)
             }
@@ -191,7 +191,24 @@ struct ArtworkView: View {
     }
 
     var body: some View {
-        if let name = artwork.imageName, let image = Self.images[name] {
+        if case let .remote(url) = artwork {
+            AsyncImage(url: url) { phase in
+                switch phase {
+                case .empty:
+                    ProgressView().controlSize(.small)
+                case .success(let image):
+                    image.resizable().interpolation(.high).scaledToFit()
+                case .failure:
+                    Image(systemName: "photo.badge.exclamationmark")
+                        .foregroundStyle(.secondary)
+                        .help("Couldn’t load this image. Reopen the gallery to retry.")
+                @unknown default:
+                    placeholder
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityLabel("Artwork")
+        } else if let name = artwork.imageName, let image = Self.images[name] {
             Image(nsImage: image).resizable().interpolation(.high)
                 .scaleEffect(framing.zoom, anchor: framing.anchor)
                 .clipped()

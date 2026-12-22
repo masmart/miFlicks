@@ -6,9 +6,16 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A1F11C5500000000000000AE /* MetadataSettings.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C5500000000000000B7 /* MetadataSettings.swift */; };
 		A1F11C550000000000000069 /* MiFlicksApp.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C550000000000000068 /* MiFlicksApp.swift */; };
 		A1F11C55000000000000006B /* WorkspacePreviews.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C55000000000000006A /* WorkspacePreviews.swift */; };
 		A1F11C55000000000000006D /* WorkspaceView.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C55000000000000006C /* WorkspaceView.swift */; };
+		A1F11C5500000000000000AF /* AppleCatalog.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C5500000000000000B8 /* AppleCatalog.swift */; };
+		A1F11C5500000000000000B0 /* Catalog.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C5500000000000000B9 /* Catalog.swift */; };
+		A1F11C5500000000000000B1 /* CatalogConnection.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C5500000000000000BA /* CatalogConnection.swift */; };
+		A1F11C5500000000000000B2 /* MediaTitle.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C5500000000000000BB /* MediaTitle.swift */; };
+		A1F11C5500000000000000B3 /* TMDBClient.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C5500000000000000BC /* TMDBClient.swift */; };
+		A1F11C5500000000000000B4 /* TVDBClient.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C5500000000000000BD /* TVDBClient.swift */; };
 		A1F11C550000000000000070 /* ChaptersInspector.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C55000000000000006F /* ChaptersInspector.swift */; };
 		A1F11C550000000000000072 /* Controls.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C550000000000000071 /* Controls.swift */; };
 		A1F11C5500000000000000A0 /* LookupPopovers.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C5500000000000000A7 /* LookupPopovers.swift */; };
@@ -19,11 +26,13 @@
 		A1F11C55000000000000007B /* Video.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C55000000000000007A /* Video.swift */; };
 		A1F11C55000000000000007D /* Workspace.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C55000000000000007C /* Workspace.swift */; };
 		A1F11C550000000000000080 /* QueueView.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C55000000000000007F /* QueueView.swift */; };
+		A1F11C5500000000000000B5 /* Branding.xcassets in Resources */ = { isa = PBXBuildFile; fileRef = A1F11C5500000000000000BE /* Branding.xcassets */; };
 		A1F11C5500000000000000A2 /* F1-Driver.jpg in Resources */ = { isa = PBXBuildFile; fileRef = A1F11C5500000000000000A9 /* F1-Driver.jpg */; };
 		A1F11C5500000000000000A3 /* F1-Grid.jpg in Resources */ = { isa = PBXBuildFile; fileRef = A1F11C5500000000000000AA /* F1-Grid.jpg */; };
 		A1F11C5500000000000000A4 /* F1-Helmet.jpg in Resources */ = { isa = PBXBuildFile; fileRef = A1F11C5500000000000000AB /* F1-Helmet.jpg */; };
 		A1F11C5500000000000000A5 /* F1-Visor.jpg in Resources */ = { isa = PBXBuildFile; fileRef = A1F11C5500000000000000AC /* F1-Visor.jpg */; };
 		A1F11C550000000000000083 /* F1.jpg in Resources */ = { isa = PBXBuildFile; fileRef = A1F11C550000000000000082 /* F1.jpg */; };
+		A1F11C5500000000000000B6 /* CatalogTests.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C5500000000000000BF /* CatalogTests.swift */; };
 		A1F11C5500000000000000A6 /* LookupTests.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C5500000000000000AD /* LookupTests.swift */; };
 		A1F11C550000000000000086 /* WindowTests.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C550000000000000085 /* WindowTests.swift */; };
 		A1F11C550000000000000088 /* WorkspaceTests.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C550000000000000087 /* WorkspaceTests.swift */; };
@@ -40,9 +49,16 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		A1F11C5500000000000000B7 /* MetadataSettings.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetadataSettings.swift; sourceTree = "<group>"; };
 		A1F11C550000000000000068 /* MiFlicksApp.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MiFlicksApp.swift; sourceTree = "<group>"; };
 		A1F11C55000000000000006A /* WorkspacePreviews.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspacePreviews.swift; sourceTree = "<group>"; };
 		A1F11C55000000000000006C /* WorkspaceView.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceView.swift; sourceTree = "<group>"; };
+		A1F11C5500000000000000B8 /* AppleCatalog.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleCatalog.swift; sourceTree = "<group>"; };
+		A1F11C5500000000000000B9 /* Catalog.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Catalog.swift; sourceTree = "<group>"; };
+		A1F11C5500000000000000BA /* CatalogConnection.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogConnection.swift; sourceTree = "<group>"; };
+		A1F11C5500000000000000BB /* MediaTitle.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaTitle.swift; sourceTree = "<group>"; };
+		A1F11C5500000000000000BC /* TMDBClient.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMDBClient.swift; sourceTree = "<group>"; };
+		A1F11C5500000000000000BD /* TVDBClient.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVDBClient.swift; sourceTree = "<group>"; };
 		A1F11C55000000000000006F /* ChaptersInspector.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChaptersInspector.swift; sourceTree = "<group>"; };
 		A1F11C550000000000000071 /* Controls.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Controls.swift; sourceTree = "<group>"; };
 		A1F11C5500000000000000A7 /* LookupPopovers.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LookupPopovers.swift; sourceTree = "<group>"; };
@@ -53,11 +69,13 @@
 		A1F11C55000000000000007A /* Video.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Video.swift; sourceTree = "<group>"; };
 		A1F11C55000000000000007C /* Workspace.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Workspace.swift; sourceTree = "<group>"; };
 		A1F11C55000000000000007F /* QueueView.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QueueView.swift; sourceTree = "<group>"; };
+		A1F11C5500000000000000BE /* Branding.xcassets */ = { isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Branding.xcassets; sourceTree = "<group>"; };
 		A1F11C5500000000000000A9 /* F1-Driver.jpg */ = { isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "F1-Driver.jpg"; sourceTree = "<group>"; };
 		A1F11C5500000000000000AA /* F1-Grid.jpg */ = { isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "F1-Grid.jpg"; sourceTree = "<group>"; };
 		A1F11C5500000000000000AB /* F1-Helmet.jpg */ = { isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "F1-Helmet.jpg"; sourceTree = "<group>"; };
 		A1F11C5500000000000000AC /* F1-Visor.jpg */ = { isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "F1-Visor.jpg"; sourceTree = "<group>"; };
 		A1F11C550000000000000082 /* F1.jpg */ = { isa = PBXFileReference; lastKnownFileType = image.jpeg; path = F1.jpg; sourceTree = "<group>"; };
+		A1F11C5500000000000000BF /* CatalogTests.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogTests.swift; sourceTree = "<group>"; };
 		A1F11C5500000000000000AD /* LookupTests.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LookupTests.swift; sourceTree = "<group>"; };
 		A1F11C550000000000000085 /* WindowTests.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowTests.swift; sourceTree = "<group>"; };
 		A1F11C550000000000000087 /* WorkspaceTests.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceTests.swift; sourceTree = "<group>"; };
@@ -86,11 +104,25 @@
 		A1F11C55000000000000006E /* Application */ = {
 			isa = PBXGroup;
 			children = (
+				A1F11C5500000000000000B7 /* MetadataSettings.swift */,
 				A1F11C550000000000000068 /* MiFlicksApp.swift */,
 				A1F11C55000000000000006A /* WorkspacePreviews.swift */,
 				A1F11C55000000000000006C /* WorkspaceView.swift */,
 			);
 			path = Application;
+			sourceTree = "<group>";
+		};
+		A1F11C5500000000000000C0 /* Catalog */ = {
+			isa = PBXGroup;
+			children = (
+				A1F11C5500000000000000B8 /* AppleCatalog.swift */,
+				A1F11C5500000000000000B9 /* Catalog.swift */,
+				A1F11C5500000000000000BA /* CatalogConnection.swift */,
+				A1F11C5500000000000000BB /* MediaTitle.swift */,
+				A1F11C5500000000000000BC /* TMDBClient.swift */,
+				A1F11C5500000000000000BD /* TVDBClient.swift */,
+			);
+			path = Catalog;
 			sourceTree = "<group>";
 		};
 		A1F11C550000000000000079 /* Inspector */ = {
@@ -127,6 +159,7 @@
 		A1F11C550000000000000084 /* Resources */ = {
 			isa = PBXGroup;
 			children = (
+				A1F11C5500000000000000BE /* Branding.xcassets */,
 				A1F11C5500000000000000A9 /* F1-Driver.jpg */,
 				A1F11C5500000000000000AA /* F1-Grid.jpg */,
 				A1F11C5500000000000000AB /* F1-Helmet.jpg */,
@@ -149,6 +182,7 @@
 			isa = PBXGroup;
 			children = (
 				A1F11C55000000000000006E /* Application */,
+				A1F11C5500000000000000C0 /* Catalog */,
 				A1F11C550000000000000079 /* Inspector */,
 				A1F11C55000000000000007E /* Models */,
 				A1F11C550000000000000081 /* Queue */,
@@ -160,6 +194,7 @@
 		A1F11C55000000000000008D /* Tests */ = {
 			isa = PBXGroup;
 			children = (
+				A1F11C5500000000000000BF /* CatalogTests.swift */,
 				A1F11C5500000000000000AD /* LookupTests.swift */,
 				A1F11C550000000000000085 /* WindowTests.swift */,
 				A1F11C550000000000000087 /* WorkspaceTests.swift */,
@@ -257,6 +292,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A1F11C5500000000000000B5 /* Branding.xcassets in Resources */,
 				A1F11C5500000000000000A2 /* F1-Driver.jpg in Resources */,
 				A1F11C5500000000000000A3 /* F1-Grid.jpg in Resources */,
 				A1F11C5500000000000000A4 /* F1-Helmet.jpg in Resources */,
@@ -279,9 +315,16 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A1F11C5500000000000000AE /* MetadataSettings.swift in Sources */,
 				A1F11C550000000000000069 /* MiFlicksApp.swift in Sources */,
 				A1F11C55000000000000006B /* WorkspacePreviews.swift in Sources */,
 				A1F11C55000000000000006D /* WorkspaceView.swift in Sources */,
+				A1F11C5500000000000000AF /* AppleCatalog.swift in Sources */,
+				A1F11C5500000000000000B0 /* Catalog.swift in Sources */,
+				A1F11C5500000000000000B1 /* CatalogConnection.swift in Sources */,
+				A1F11C5500000000000000B2 /* MediaTitle.swift in Sources */,
+				A1F11C5500000000000000B3 /* TMDBClient.swift in Sources */,
+				A1F11C5500000000000000B4 /* TVDBClient.swift in Sources */,
 				A1F11C550000000000000070 /* ChaptersInspector.swift in Sources */,
 				A1F11C550000000000000072 /* Controls.swift in Sources */,
 				A1F11C5500000000000000A0 /* LookupPopovers.swift in Sources */,
@@ -299,6 +342,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A1F11C5500000000000000B6 /* CatalogTests.swift in Sources */,
 				A1F11C5500000000000000A6 /* LookupTests.swift in Sources */,
 				A1F11C550000000000000086 /* WindowTests.swift in Sources */,
 				A1F11C550000000000000088 /* WorkspaceTests.swift in Sources */,
@@ -370,6 +414,7 @@
 				);
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_APP_SANDBOX = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				COMBINE_HIDPI_IMAGES = YES;
 			};
@@ -393,6 +438,7 @@
 				);
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_APP_SANDBOX = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				COMBINE_HIDPI_IMAGES = YES;
 			};

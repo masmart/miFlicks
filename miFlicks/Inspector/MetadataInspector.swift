@@ -2,6 +2,7 @@ import SwiftUI
 
 struct MetadataInspector: View {
     @Bindable var item: QueueItem
+    @Environment(\.catalog) private var catalog
     @State private var resetPresented = false
     @State private var search: Lookup?
     @State private var galleryFromMenu = false
@@ -42,10 +43,21 @@ struct MetadataInspector: View {
                 IconButton("arrow.clockwise", "Reset metadata") { resetPresented = true }
                     .confirmationDialog("Restore metadata for this video?", isPresented: $resetPresented) {
                         Button("Restore Original Metadata", role: .destructive) {
+                            item.lookupMessage = nil
                             item.metadata = item.original.metadata
                         }
                         Button("Cancel", role: .cancel) {}
                     }
+                Spacer()
+                if let source = item.metadata.source {
+                    Link("Data from " + source.rawValue, destination: item.metadata.storeLink ?? source.website)
+                        .font(.caption)
+                } else if catalog.provider(for: .movie) == .apple {
+                    SettingsLink { Text("Apple TV · Settings…").font(.caption) }.buttonStyle(.link)
+                } else if catalog.isDemo {
+                    SettingsLink { Text("Connect metadata services…").font(.caption) }
+                        .buttonStyle(.link)
+                }
                 Spacer()
                 InspectorMenu {
                     Button("Choose Artwork…") { galleryFromMenu = true }
@@ -55,13 +67,29 @@ struct MetadataInspector: View {
                     Button("Reset Metadata…") { resetPresented = true }
                 }
                 .popover(isPresented: $galleryFromMenu, arrowEdge: .trailing) {
-                    ArtworkPopover(selection: $item.metadata.artwork)
+                    artworkPicker
                 }
             }
         }
     }
 
+    private var artworkPicker: some View {
+        let images: [Metadata.Artwork]
+        if item.metadata.source != nil {
+            images = item.metadata.images
+        } else {
+            images = catalog.isDemo || !item.original.isFile ? Metadata.Artwork.samples : []
+        }
+        return ArtworkPopover(selection: $item.metadata.artwork, images: images,
+                              appleTitle: item.metadata.source == .apple)
+    }
+
     @ViewBuilder private var basicFields: some View {
+        if let message = item.lookupMessage {
+            Label(message, systemImage: "info.circle")
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true).padding(.leading, 20)
+        }
         searchRow(.name, value: $item.metadata.name)
         searchRow(.show, value: $item.metadata.show)
         pick("Video Kind", $item.metadata.kind, ["Movie", "TV Show", "Music Video", "Home Video", "Short Film"])
@@ -155,14 +183,16 @@ struct MetadataInspector: View {
         }
         .popover(isPresented: presented, attachmentAnchor: .point(.leading), arrowEdge: .trailing) {
             if target == .artwork {
-                ArtworkPopover(selection: $item.metadata.artwork)
+                artworkPicker
             } else {
-                MetadataLookupPopover(
-                    query: target == .show ? item.metadata.show : item.metadata.name,
-                    showsOnly: target == .show
-                ) { match in
-                    item.metadata = match.metadata(replacing: item.metadata)
+                let isSeries = target == .show || item.metadata.kind == "TV Show"
+                let query = isSeries ? (item.metadata.show.nonempty ?? item.metadata.name) : item.metadata.name
+                MetadataLookupPopover(query: query, showsOnly: isSeries,
+                                      previous: item.metadata, catalog: catalog) { metadata in
+                    item.metadata = metadata
+                    item.lookupMessage = nil
                 }
+                .id(catalog.revision)
             }
         }
     }

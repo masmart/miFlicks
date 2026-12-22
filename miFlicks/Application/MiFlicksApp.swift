@@ -10,6 +10,12 @@ struct MiFlicksApp: App {
         Window("miFlicks", id: "queue") {
             WorkspaceView(workspace: workspace)
                 .preferredColorScheme(.light)
+                .environment(\.catalog, workspace.connection.catalog)
+                .task {
+                    if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+                        await workspace.connection.restore()
+                    }
+                }
         }
         .defaultSize(width: Layout.width, height: Layout.height)
         .windowResizability(.contentMinSize)
@@ -54,6 +60,9 @@ struct MiFlicksApp: App {
                     .disabled(workspace.items.isEmpty || workspace.isPreviewing)
             }
         }
+        Settings {
+            MetadataSettings(connection: workspace.connection)
+        }
     }
 }
 
@@ -85,7 +94,7 @@ extension Workspace {
     func chooseFiles() {
         let panel = NSOpenPanel()
         panel.title = "Add Videos to Queue"
-        panel.message = "This preview uses the filenames only. Your videos stay unchanged."
+        panel.message = "The app uses the names of selected videos. Your files stay unchanged."
         panel.prompt = "Add"
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = true
@@ -107,9 +116,40 @@ extension Workspace {
     func stage(_ drafts: [VideoDraft]) {
         let ids = insert(drafts, loading: true)
         guard !ids.isEmpty else { return }
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(1050))
-            self?.finishLoading(ids)
+        // Limit concurrent lookups within a Finder drop without blocking the first selection.
+        var lanes = [Task<Void, Never>?](repeating: nil, count: 3)
+        for (offset, item) in items.suffix(ids.count).enumerated() {
+            let lane = offset % lanes.count
+            let prior = lanes[lane]
+            let task = Task { @MainActor [weak self, weak item] in
+                await prior?.value
+                guard let self, let item, !Task.isCancelled else { return }
+                defer {
+                    item.lookupTask = nil
+                    self.finishLoading([item.id])
+                }
+                if !item.original.isFile {
+                    try? await Task.sleep(for: .milliseconds(850))
+                    return
+                }
+                if !self.connection.loaded { await self.connection.restore() }
+                guard !Task.isCancelled else { return }
+                let catalog = self.connection.catalog
+                guard !catalog.isDemo, catalog.preferences.automatic else {
+                    item.lookupMessage = self.connection.errorMessage
+                    return
+                }
+                do {
+                    let info = try await catalog.identify(item.original)
+                    guard !Task.isCancelled, self.connection.catalog.revision == catalog.revision else { return }
+                    item.metadata = info
+                } catch {
+                    guard !Task.isCancelled, self.connection.catalog.revision == catalog.revision else { return }
+                    item.lookupMessage = error.localizedDescription
+                }
+            }
+            item.lookupTask = task
+            lanes[lane] = task
         }
     }
 

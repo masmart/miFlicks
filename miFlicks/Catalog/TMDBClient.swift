@@ -1,0 +1,140 @@
+import Foundation
+
+struct TMDBClient {
+    let token: String
+    let http: CatalogHTTP
+
+    func authenticate() async throws {
+        struct Validation: Decodable { let success: Bool }
+        let response = try await http.fetch(Validation.self, source: .tmdb, path: "authentication", token: token)
+        guard response.success else { throw CatalogError.credentials(.tmdb) }
+    }
+
+    func search(_ query: CatalogQuery, page: Int) async throws -> CatalogPage {
+        let movie = query.kind == .movie
+        var params = ["query": query.trimmed, "language": query.language.locale,
+                      "include_adult": "false", "page": String(page)]
+        if !query.year.isEmpty { params[movie ? "primary_release_year" : "first_air_date_year"] = query.year }
+        let response = try await http.fetch(Page.self, source: .tmdb, path: movie ? "search/movie" : "search/tv",
+                                            query: params, token: token)
+        let hits: [CatalogHit] = response.results.compactMap { entry in
+            guard entry.id > 0, let title = entry.displayTitle else { return nil }
+            return CatalogHit(source: .tmdb, kind: query.kind, key: entry.id, title: title,
+                              year: String(entry.date.prefix(4)), original: entry.original,
+                              overview: entry.overview ?? "")
+        }
+        return CatalogPage(hits: hits, hasMore: page < min(response.total_pages ?? 1, 500))
+    }
+
+    func details(_ hit: CatalogHit, language: CatalogLanguage, number: EpisodeNumber?) async throws -> Metadata {
+        let movie = hit.kind == .movie
+        let path = (movie ? "movie/" : "tv/") + String(hit.key)
+        let includes = movie ? "credits,images,release_dates" : "credits,images,content_ratings"
+        let languages = String(language.locale.prefix(2)) + (language == .english ? ",null" : ",en,null")
+        let params = ["language": language.locale, "include_image_language": languages, "append_to_response": includes]
+        let item = try await http.fetch(Record.self, source: .tmdb, path: path, query: params, token: token)
+        guard item.id == hit.key else { throw CatalogError.badResponse }
+
+        var episode: Record?
+        if let number, !movie {
+            let episodePath = "\(path)/season/\(number.season)/episode/\(number.episode)"
+            do {
+                let result = try await http.fetch(Record.self, source: .tmdb, path: episodePath,
+                                                  query: ["language": language.locale,
+                                                          "append_to_response": "credits,images"], token: token)
+                guard result.season_number == number.season, result.episode_number == number.episode else {
+                    throw CatalogError.episodeNotFound(number)
+                }
+                episode = result
+            } catch CatalogError.noMatch { throw CatalogError.episodeNotFound(number) }
+        }
+        let title = item.displayTitle ?? hit.title
+        let date = episode?.air_date?.nonempty ?? item.date
+        var info = Metadata(name: episode?.displayTitle ?? title,
+                            year: date.isEmpty ? hit.year : String(date.prefix(4)))
+        info.kind = hit.kind.rawValue
+        info.show = movie ? "" : title
+        info.tagline = item.tagline ?? ""
+        info.synopsis = episode?.overview?.nonempty ?? item.overview?.nonempty ?? hit.overview
+        info.releaseDate = date
+        info.genre = item.genres?.first?.name ?? ""
+        if let value = (episode?.vote_average ?? item.vote_average), value > 0 {
+            info.rating = Int((min(10, value) / 2).rounded())
+        }
+        if movie {
+            let us = item.release_dates?.results.first { $0.iso_3166_1 == "US" }
+            info.contentRating = us?.release_dates.compactMap { $0.certification?.nonempty }.first ?? "None"
+        } else {
+            let us = item.content_ratings?.results.first { $0.iso_3166_1 == "US" }
+            info.contentRating = us?.rating?.nonempty ?? "None"
+        }
+        let crew = (episode?.credits?.crew ?? []) + (item.credits?.crew ?? [])
+        let cast = (item.credits?.cast ?? []) + (episode?.credits?.guest_stars ?? [])
+        info.people[.actors] = names(cast)
+        info.people[.directors] = names(crew.filter { $0.job == "Director" })
+        info.people[.producers] = names(crew.filter { ["Producer", "Executive Producer"].contains($0.job ?? "") })
+        info.people[.writers] = names(crew.filter { ["Screenplay", "Writer", "Story"].contains($0.job ?? "") })
+        info.people[.composers] = names(crew.filter { $0.job == "Original Music Composer" })
+
+        let stills = [episode?.still_path] + (episode?.images?.stills ?? []).map { $0.file_path }
+        let backdrops = [item.backdrop_path] + (item.images?.backdrops ?? []).map { $0.file_path }
+        let posters = [item.poster_path] + (item.images?.posters ?? []).map { $0.file_path }
+        let sceneURLs = stills.prefix(8).compactMap { image($0, size: "w300") }
+        let wideURLs = backdrops.prefix(30).compactMap { image($0, size: "w780") }
+        let posterURLs = posters.prefix(24).compactMap { image($0, size: "w500") }
+        var urls = sceneURLs
+        urls.append(contentsOf: wideURLs.prefix(2))
+        urls.append(contentsOf: posterURLs.prefix(2))
+        urls.append(contentsOf: wideURLs)
+        urls.append(contentsOf: posterURLs)
+        info.setImages(urls)
+        return info
+    }
+
+    private func names(_ people: [Person]) -> [String] {
+        var seen = Set<String>()
+        return Array(people.compactMap { $0.name?.nonempty }.filter { seen.insert($0).inserted }.prefix(25))
+    }
+
+    private func image(_ path: String?, size: String) -> URL? {
+        guard let path, path.range(of: #"^/[a-zA-Z0-9_-]+\.(?:jpg|png|webp)$"#,
+                                   options: .regularExpression) != nil else { return nil }
+        return URL(string: "https://image.tmdb.org/t/p/" + size + path)
+    }
+
+    private struct Page: Decodable {
+        let results: [Record]
+        let total_pages: Int?
+    }
+    private struct Genre: Decodable { let name: String }
+    private struct Still: Decodable { let file_path: String? }
+    private struct Images: Decodable { let backdrops, posters, stills: [Still]? }
+    private struct Person: Decodable { let name, job: String? }
+    private struct Credits: Decodable { let cast, crew, guest_stars: [Person]? }
+    private struct Release: Decodable { let certification: String? }
+    private struct Territory: Decodable {
+        let iso_3166_1: String
+        let release_dates: [Release]
+    }
+    private struct Releases: Decodable { let results: [Territory] }
+    private struct Rating: Decodable { let iso_3166_1, rating: String? }
+    private struct Ratings: Decodable { let results: [Rating] }
+
+    private struct Record: Decodable {
+        let id: Int
+        let title, original_title, name, original_name: String?
+        let release_date, first_air_date, air_date, tagline, overview: String?
+        let poster_path, backdrop_path, still_path: String?
+        let season_number, episode_number: Int?
+        let genres: [Genre]?
+        let vote_average: Double?
+        let credits: Credits?
+        let images: Images?
+        let release_dates: Releases?
+        let content_ratings: Ratings?
+
+        var original: String { original_title?.nonempty ?? original_name?.nonempty ?? "" }
+        var displayTitle: String? { title?.nonempty ?? name?.nonempty ?? original.nonempty }
+        var date: String { release_date?.nonempty ?? first_air_date?.nonempty ?? "" }
+    }
+}

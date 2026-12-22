@@ -3,6 +3,7 @@ import Observation
 
 @Observable
 final class Workspace {
+    let connection = CatalogConnection()
     private(set) var items: [QueueItem] = []
     private(set) var selection: UUID?
     private var pendingSelection: UUID?
@@ -42,6 +43,7 @@ final class Workspace {
 
     func removeSelection() {
         guard canRemove, let index = items.firstIndex(where: { $0.id == selection }) else { return }
+        items[index].lookupTask?.cancel()
         items.remove(at: index)
         selection = items.dropFirst(index).first(where: { !$0.loading })?.id
             ?? items.last(where: { !$0.loading })?.id
@@ -49,6 +51,7 @@ final class Workspace {
 
     func clear() {
         guard !isPreviewing else { return }
+        for item in items { item.lookupTask?.cancel() }
         items.removeAll()
         select(nil)
     }

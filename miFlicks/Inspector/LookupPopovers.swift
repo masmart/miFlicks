@@ -2,34 +2,77 @@ import AppKit
 import SwiftUI
 
 struct MetadataLookupPopover: View {
-    @State private var search: MetadataLookup
     @Environment(\.dismiss) private var dismiss
-    let apply: (MetadataLookup.Match) -> Void
+    @State private var queryText: String
+    @State private var kind: MediaKind
+    @State private var language: CatalogLanguage
+    @State private var hits: [CatalogHit] = []
+    @State private var selection = 0
+    @State private var loaded: CatalogQuery?
+    @State private var submitted: CatalogHit?
+    @State private var failure: String?
+    @State private var retry = 0
+    @State private var page = 1
+    @State private var more = false
+    @State private var loadingNext = false
 
-    init(query: String, showsOnly: Bool = false, apply: @escaping (MetadataLookup.Match) -> Void) {
-        _search = State(initialValue: MetadataLookup(query: query, showsOnly: showsOnly))
+    private let previous: Metadata
+    private let catalog: Catalog
+    private let apply: (Metadata) -> Void
+
+    init(query: String, showsOnly: Bool = false, previous: Metadata = Metadata(name: ""),
+         catalog: Catalog = Catalog(), apply: @escaping (Metadata) -> Void) {
+        _queryText = State(initialValue: query)
+        _kind = State(initialValue: showsOnly ? .series : .movie)
+        _language = State(initialValue: catalog.preferences.language)
+        self.previous = previous
+        self.catalog = catalog
         self.apply = apply
+    }
+
+    private var query: CatalogQuery {
+        let hint = MediaTitle(queryText)
+        let useHint = hint.number != nil || !hint.year.isEmpty
+        return CatalogQuery(text: useHint ? hint.name : queryText, kind: kind, language: language,
+                            year: hint.year, number: number)
+    }
+
+    private struct SearchID: Equatable {
+        let query: CatalogQuery
+        let attempt: Int
+    }
+
+    private var number: EpisodeNumber? {
+        guard kind == .series else { return nil }
+        return MediaTitle(queryText).number ?? EpisodeNumber(season: previous.season, episode: previous.episode)
+    }
+
+    private var selected: CatalogHit? {
+        guard loaded == query, failure == nil, submitted == nil, hits.indices.contains(selection) else { return nil }
+        return hits[selection]
     }
 
     var body: some View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
-                LookupSearchField(text: $search.query, move: { offset in
-                    search.select(search.selection + offset)
+                LookupSearchField(text: $queryText, move: { offset in
+                    selection = max(0, min(selection + offset, hits.count - 1))
                 }, submit: confirm, cancel: { dismiss() })
                 .frame(maxWidth: .infinity)
-                .accessibilityLabel(search.showsOnly ? "Search shows" : "Search titles")
-
-                Picker("Language", selection: $search.language) {
-                    ForEach(MetadataLookup.Language.allCases, id: \.self) { language in
-                        Text(language.rawValue).tag(language)
+                .accessibilityLabel(kind == .series ? "Search shows" : "Search movies")
+                if catalog.provider(for: kind) == .apple {
+                    Text("English · US").foregroundStyle(.secondary).frame(width: 110)
+                } else {
+                    Picker("Language", selection: $language) {
+                        ForEach(CatalogLanguage.allCases, id: \.self) { option in
+                            Text(option.rawValue).tag(option)
+                        }
                     }
+                    .labelsHidden().pickerStyle(.menu).frame(width: 128)
                 }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .frame(width: 128)
             }
             .frame(height: 24)
+            .disabled(submitted != nil)
 
             results
                 .frame(maxWidth: .infinity)
@@ -37,16 +80,29 @@ struct MetadataLookupPopover: View {
                 .background(.primary.opacity(0.035))
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 .overlay {
-                    RoundedRectangle(cornerRadius: 8).strokeBorder(.primary.opacity(0.12))
-                        .allowsHitTesting(false)
+                    RoundedRectangle(cornerRadius: 8).strokeBorder(.primary.opacity(0.12)).allowsHitTesting(false)
                 }
 
-            HStack {
-                Spacer()
+            HStack(spacing: 8) {
+                Picker("Search in", selection: $kind) {
+                    ForEach(MediaKind.allCases, id: \.self) { scope in
+                        Text(scope.rawValue).tag(scope)
+                    }
+                }
+                .labelsHidden().pickerStyle(.segmented).frame(width: 146)
+                .disabled(submitted != nil)
+                if let number { Text(number.label).font(.caption).monospacedDigit() }
+                Spacer(minLength: 0)
+                if catalog.isDemo {
+                    SettingsLink { Text("Demo · Connect…").font(.caption) }.buttonStyle(.link)
+                } else {
+                    let source = catalog.provider(for: kind)
+                    Link(source.rawValue, destination: source.website).font(.caption)
+                }
                 Button("OK", action: confirm)
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
-                    .disabled(search.selected == nil)
+                    .disabled(selected == nil)
             }
             .frame(height: 24)
         }
@@ -55,65 +111,152 @@ struct MetadataLookupPopover: View {
         .padding(20)
         .frame(width: 420, height: 280)
         .onExitCommand { dismiss() }
+        .task(id: SearchID(query: query, attempt: retry)) { await search(query) }
+        .task(id: loadingNext) {
+            if loadingNext { await appendPage(to: query) }
+        }
+        .task(id: submitted?.id) {
+            if let hit = submitted { await resolve(hit) }
+        }
     }
 
     @ViewBuilder private var results: some View {
-        let matches = search.results
-        if matches.isEmpty {
-            Text("No matches").foregroundStyle(.secondary)
+        if submitted != nil || loaded != query {
+            ProgressView(submitted == nil ? "Searching…" : "Loading details…").controlSize(.small)
+        } else if let failure {
+            VStack(spacing: 12) {
+                Text(failure).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                HStack {
+                    if hits.isEmpty {
+                        Button("Retry") { retry += 1 }
+                    } else {
+                        Button("Back to Results") { self.failure = nil }
+                    }
+                    SettingsLink { Text("Settings…") }
+                }
+            }
+            .padding(.horizontal, 16)
+        } else if hits.isEmpty {
+            Text(query.trimmed.isEmpty ? "Type a title to search" : "No matches")
+                .foregroundStyle(.secondary)
         } else {
             ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(spacing: 0) {
-                        ForEach(Array(matches.enumerated()), id: \.element.id) { index, match in
-                            resultRow(match, at: index, isLast: index == matches.count - 1)
-                                .id(match.id)
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(hits.enumerated()), id: \.element.id) { index, hit in
+                            resultRow(hit, at: index).id(hit.id)
+                        }
+                        if more {
+                            if loadingNext {
+                                ProgressView().controlSize(.small).frame(height: 28)
+                            } else {
+                                Button("More Results") { loadingNext = true }
+                                    .buttonStyle(.link).frame(height: 28)
+                            }
                         }
                     }
                     .padding(10)
                 }
-                .onChange(of: search.selection) { _, index in
-                    if matches.indices.contains(index) { proxy.scrollTo(matches[index].id) }
-                }
-                .onChange(of: matches.map(\.id)) { _, ids in
-                    if let first = ids.first { proxy.scrollTo(first, anchor: .top) }
+                .onChange(of: selection) { _, index in
+                    if hits.indices.contains(index) { proxy.scrollTo(hits[index].id) }
                 }
             }
         }
     }
 
-    private func resultRow(_ match: MetadataLookup.Match, at index: Int, isLast: Bool) -> some View {
-        let highlighted = search.selection == index
-        return Button { search.select(index) } label: {
+    private func resultRow(_ hit: CatalogHit, at index: Int) -> some View {
+        let highlighted = selection == index
+        let score = hit.similarity(to: query)
+        return Button { selection = index } label: {
             HStack(spacing: 10) {
-                Text(match.label).lineLimit(1)
+                Text(hit.label).lineLimit(1)
                 Spacer(minLength: 0)
                 ZStack(alignment: .leading) {
                     Capsule().fill(.primary.opacity(0.10)).frame(width: 44)
-                    Capsule().fill(Color.blue).frame(width: 44 * CGFloat(match.score))
+                    Capsule().fill(Color.blue).frame(width: 44 * CGFloat(score))
                 }
                 .frame(height: 5)
                 .accessibilityHidden(true)
             }
             .frame(height: 26)
             .overlay(alignment: .bottom) {
-                if !isLast && !highlighted && index + 1 != search.selection {
-                    Divider()
-                }
+                if index + 1 < hits.count && !highlighted && index + 1 != selection { Divider() }
             }
             .padding(.horizontal, 6)
             .background(.primary.opacity(highlighted ? 0.10 : 0), in: RoundedRectangle(cornerRadius: 6))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityValue("\(Int((match.score * 100).rounded())) percent match")
+        .help(hit.overview.nonempty ?? hit.label)
+        .accessibilityValue("\(Int((score * 100).rounded())) percent title match")
         .accessibilityAddTraits(highlighted ? .isSelected : [])
     }
 
     private func confirm() {
-        guard let match = search.selected else { return }
-        apply(match)
-        dismiss()
+        guard let hit = selected else { return }
+        loadingNext = false
+        submitted = hit
+    }
+
+    @MainActor private func search(_ request: CatalogQuery) async {
+        loaded = nil
+        more = false
+        loadingNext = false
+        page = 1
+        failure = nil
+        selection = 0
+        hits = []
+        do {
+            if !catalog.isDemo && !request.trimmed.isEmpty {
+                try await Task.sleep(for: .milliseconds(catalog.provider(for: request.kind) == .apple ? 650 : 325))
+            }
+            let matches = try await catalog.searchPage(request, number: 1)
+            try Task.checkCancellation()
+            guard request == query else { return }
+            hits = matches.hits
+            more = matches.hasMore
+        } catch {
+            guard !Task.isCancelled, request == query else { return }
+            failure = error.localizedDescription
+        }
+        loaded = request
+    }
+
+    @MainActor private func appendPage(to request: CatalogQuery) async {
+        let next = page + 1
+        do {
+            let response = try await catalog.searchPage(request, number: next)
+            try Task.checkCancellation()
+            guard request == query, loaded == request else { return }
+            let seen = Set(hits.map(\.id))
+            let additions = response.hits.filter { !seen.contains($0.id) }
+            hits += additions
+            page = next
+            more = !additions.isEmpty && response.hasMore
+        } catch {
+            guard !Task.isCancelled, request == query else { return }
+            failure = error.localizedDescription
+        }
+        loadingNext = false
+    }
+
+    @MainActor private func resolve(_ hit: CatalogHit) async {
+        do {
+            let appleSeasonOnly = hit.source == .apple && previous.episode.isEmpty
+            if kind == .series && number == nil && !appleSeasonOnly &&
+                (!previous.season.isEmpty || !previous.episode.isEmpty) {
+                throw CatalogError.invalidNumber
+            }
+            let metadata = try await catalog.resolve(hit, language: language, number: number, previous: previous)
+            try Task.checkCancellation()
+            guard hit.id == submitted?.id else { return }
+            apply(metadata)
+            dismiss()
+        } catch {
+            guard !Task.isCancelled else { return }
+            failure = error.localizedDescription
+            submitted = nil
+        }
     }
 }
 
@@ -184,6 +327,8 @@ private struct LookupSearchField: NSViewRepresentable {
 
 struct ArtworkPopover: View {
     @Binding var selection: Metadata.Artwork
+    var images: [Metadata.Artwork] = Metadata.Artwork.samples
+    var appleTitle = false
     @Environment(\.dismiss) private var dismiss
     @State private var hovering: Metadata.Artwork?
     @State private var loading: Set<Metadata.Artwork> = [.portrait, .track]
@@ -193,7 +338,7 @@ struct ArtworkPopover: View {
     var body: some View {
         ScrollView {
             LazyVGrid(columns: columns, spacing: 0) {
-                ForEach(Metadata.Artwork.allCases.filter { $0 != .none }) { artwork in
+                ForEach(images) { artwork in
                     if loading.contains(artwork) {
                         ProgressView()
                             .controlSize(.large)
@@ -206,9 +351,19 @@ struct ArtworkPopover: View {
             }
         }
         .frame(width: 420, height: 350)
+        .overlay {
+            if images.isEmpty {
+                VStack(spacing: 10) {
+                    Text(appleTitle ? "Connect TMDB and search again for artwork." : "No images available for this title.")
+                        .foregroundStyle(.secondary).font(.body)
+                    if appleTitle { SettingsLink { Text("Settings…") } }
+                }
+            }
+        }
         .scrollIndicators(.hidden)
         .onExitCommand { dismiss() }
         .task {
+            guard images.contains(.portrait) else { return }
             // The offline demo resolves both pending thumbnails locally.
             for artwork in [Metadata.Artwork.portrait, .track] {
                 do { try await Task.sleep(for: .milliseconds(600)) }
@@ -224,9 +379,9 @@ struct ArtworkPopover: View {
             dismiss()
         } label: {
             ArtworkView(artwork: artwork)
-                .frame(width: 124, height: 70)
+                .frame(width: 124, height: images.contains(.racing) ? 70 : 124)
                 .overlay {
-                    if hovering == artwork {
+                    if hovering == artwork || (artwork == selection && !images.contains(.racing)) {
                         Rectangle().strokeBorder(Color.accentColor, lineWidth: 2)
                     }
                 }
@@ -235,7 +390,7 @@ struct ArtworkPopover: View {
         }
         .buttonStyle(.plain)
         .onHover { inside in hovering = inside ? artwork : nil }
-        .accessibilityLabel(artwork.rawValue)
+        .accessibilityLabel("Artwork \((images.firstIndex(of: artwork) ?? 0) + 1), \(artwork.rawValue)")
         .accessibilityAddTraits(selection == artwork ? .isSelected : [])
     }
 }

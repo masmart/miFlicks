@@ -57,7 +57,7 @@ final class WorkspaceTests: XCTestCase {
 
     func testInputsUseOnlyNamesAndHaveNoSampleTracks() {
         let video = QueueItem(.placeholder(for: "my.video.mkv"))
-        XCTAssertEqual(video.displayName, "my.video")
+        XCTAssertEqual(video.displayName, "my video")
         XCTAssertEqual(video.output.filename, "my.video.m4v")
         XCTAssertTrue(video.tracks.isEmpty)
         XCTAssertTrue(video.chapters.isEmpty)
