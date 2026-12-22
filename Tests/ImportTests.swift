@@ -1,0 +1,110 @@
+import Foundation
+import XCTest
+@testable import miFlicks
+
+final class ImportTests: XCTestCase {
+    private func fixture(_ ext: String) throws -> URL {
+        try XCTUnwrap(Bundle(for: ImportTests.self).url(forResource: "Dune.2021.720p", withExtension: ext))
+    }
+
+    func testEmbeddedTracksAndChapters() async throws {
+        for ext in ["mkv", "mp4"] {
+            let url = try fixture(ext)
+            let file = await FileInspection.read(url)
+            XCTAssertNil(file.warning, ext)
+            XCTAssertEqual(file.definition, "HD 720p", ext)
+            XCTAssertTrue(file.stream.contains("1280 × 720"), ext)
+            XCTAssertNotEqual(file.duration, "—", ext)
+            XCTAssertEqual(file.chapters.map(\.title), ["Arrival", "پایان"], ext)
+            XCTAssertEqual(file.chapters.map(\.time), ["00:00:00.000", "00:00:01.250"], ext)
+            XCTAssertEqual(file.tracks.count, 3, ext)
+            XCTAssertEqual(file.tracks.first { $0.kind == .stereo }?.language, "English", ext)
+            XCTAssertEqual(file.tracks.first { $0.kind == .surround }?.language, "Persian", ext)
+            XCTAssertEqual(file.tracks.first { $0.kind == .subtitle }?.language, "Persian", ext)
+            if ext == "mkv" {
+                XCTAssertEqual(file.tracks.last?.forced, "Yes")
+                XCTAssertEqual(file.tags["comment"], "Local comment")
+            }
+        }
+    }
+
+    @MainActor
+    func testImportAutomaticallyFillsQueueAndKeepsLocalFacts() async throws {
+        let url = try fixture("mkv")
+        let bytes = try Data(contentsOf: url)
+        let http = CatalogHTTP { request in
+            let requestURL = try XCTUnwrap(request.url)
+            XCTAssertNil(request.httpBody)
+            XCTAssertFalse(requestURL.absoluteString.contains("Local"))
+            if requestURL.path == "/3/search/movie" {
+                let params = URLComponents(url: requestURL, resolvingAgainstBaseURL: false)?.queryItems
+                XCTAssertEqual(params?.first { $0.name == "query" }?.value, "Dune")
+                XCTAssertEqual(params?.first { $0.name == "primary_release_year" }?.value, "2021")
+                return (Data(#"{"results":[{"id":2,"title":"Dune","release_date":"2021-09-15"}]}"#.utf8), 200)
+            }
+            XCTAssertEqual(requestURL.path, "/3/movie/2")
+            return (Data(#"{"id":2,"title":"Dune","overview":"Remote plot","poster_path":"/cover.jpg"}"#.utf8), 200)
+        }
+        let catalog = Catalog(credentials: CatalogCredentials(tmdbToken: "test"), http: http)
+        let workspace = Workspace(connection: CatalogConnection(catalog: catalog))
+        XCTAssertTrue(workspace.accept([url]))
+        let item = try XCTUnwrap(workspace.items.first)
+        await item.lookupTask?.value
+        XCTAssertEqual(item.id, workspace.selected?.id)
+        XCTAssertEqual(item.metadata.name, "Dune")
+        XCTAssertEqual(item.original.metadata.name, "Local title")
+        XCTAssertEqual(item.metadata.synopsis, "Remote plot")
+        XCTAssertEqual(item.metadata.definition, "HD 720p")
+        XCTAssertEqual(item.metadata.comment, "Local comment")
+        XCTAssertEqual(item.metadata.images.count, 1)
+        XCTAssertEqual(item.tracks.count, 3)
+        XCTAssertEqual(item.chapters.count, 2)
+        item.chapters[0].title = "Edit"
+        XCTAssertEqual(item.originalChapters.first?.title, "Arrival")
+        XCTAssertTrue(workspace.canStart)
+        XCTAssertEqual(try Data(contentsOf: url), bytes)
+    }
+
+    @MainActor
+    func testLocalInspectionWithoutLookupOrWithNetworkFailure() async throws {
+        for automatic in [false, true] {
+            let http = CatalogHTTP { _ in
+                XCTAssertTrue(automatic)
+                throw URLError(.notConnectedToInternet)
+            }
+            let catalog = Catalog(preferences: CatalogPreferences(automatic: automatic, useApple: true), http: http)
+            let workspace = Workspace(connection: CatalogConnection(catalog: catalog))
+            let url = try fixture("mkv")
+            XCTAssertTrue(workspace.accept([url]))
+            let item = try XCTUnwrap(workspace.items.first)
+            await item.lookupTask?.value
+            XCTAssertEqual(item.lookupMessage != nil, automatic)
+            XCTAssertEqual(item.metadata.name, "Local title")
+            XCTAssertEqual(item.tracks.count, 3)
+            XCTAssertEqual(item.chapters.count, 2)
+            XCTAssertFalse(item.loading)
+            XCTAssertFalse(item.identifying)
+        }
+    }
+
+    func testInvalidLengthDoesNotCreateFakeTracks() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mkv")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data([0x18, 0x53, 0x80, 0x67, 0xfe, 0x12]).write(to: url)
+        let file = await FileInspection.read(url)
+        XCTAssertNotNil(file.warning)
+        XCTAssertTrue(file.chapters.isEmpty && file.tracks.isEmpty)
+    }
+
+    func testCodesAndFilenameNoise() {
+        XCTAssertEqual(FileInspection.language("fa-IR"), "Persian")
+        XCTAssertEqual(FileInspection.language("und"), "Unknown")
+        XCTAssertEqual(FileInspection.language(nil), "Unknown")
+        XCTAssertEqual(FileInspection.timestamp(59.9998), "00:01:00.000")
+        XCTAssertEqual(FileInspection.timestamp(.nan), "—")
+        let title = MediaTitle.filename("[Group] F1.2025.Dual.Audio.1080p.mkv")
+        XCTAssertEqual(title.name, "F1")
+        XCTAssertEqual(title.year, "2025")
+        XCTAssertEqual(MediaTitle.filename("[Group] Dark.S01E02.WEBRip.mkv").name, "Dark")
+    }
+}

@@ -53,6 +53,13 @@ final class CatalogConnection {
     private(set) var loaded = false
     @ObservationIgnored private var restoring: Task<CatalogCredentials, Error>?
 
+    init(catalog: Catalog? = nil) {
+        if let catalog {
+            self.catalog = catalog
+            loaded = true
+        }
+    }
+
     @MainActor
     func restore() async {
         guard !loaded else { return }
@@ -62,7 +69,7 @@ final class CatalogConnection {
         do {
             let keys = try await task.value
             guard !loaded else { return }
-            var preferences = CatalogPreferences(automatic: false, useApple: true)
+            var preferences = CatalogPreferences(automatic: true, useApple: true)
             if let data = UserDefaults.standard.data(forKey: Self.preferencesKey),
                let saved = try? JSONDecoder().decode(CatalogPreferences.self, from: data) {
                 preferences = saved

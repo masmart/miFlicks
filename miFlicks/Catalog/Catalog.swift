@@ -227,7 +227,7 @@ struct Catalog {
             info.artwork = info.images.first ?? .none
         }
         // Definition describes the user's file, not the edition listed in a catalogue.
-        info.definition = previous.definition
+        info.keepFileFields(from: previous)
         return info
     }
 
@@ -236,12 +236,22 @@ struct Catalog {
         guard draft.isFile, !parsed.name.isEmpty, !isDemo else { throw CatalogError.noMatch }
         let query = CatalogQuery(text: parsed.name, kind: parsed.number == nil ? .movie : .series,
                                  language: preferences.language, year: parsed.year, number: parsed.number)
-        let page = try await searchPage(query, number: 1)
-        let exact = page.hits.filter { $0.matches(query) }
-        guard let hit = exact.first else { throw CatalogError.noMatch }
-        // More unseen candidates could include another title with the same name.
-        guard exact.count == 1, !page.hasMore else { throw CatalogError.ambiguous }
-        return try await resolve(hit, language: query.language, number: parsed.number, previous: draft.metadata)
+        var candidate: CatalogHit?
+        // Bound automatic requests. Never accept a duplicate or an incomplete result set.
+        for index in 1...3 {
+            try Task.checkCancellation()
+            let page = try await searchPage(query, number: index)
+            for hit in page.hits where hit.matches(query) {
+                if let candidate, candidate.id != hit.id { throw CatalogError.ambiguous }
+                candidate = hit
+            }
+            if !page.hasMore {
+                guard let candidate else { throw CatalogError.noMatch }
+                return try await resolve(candidate, language: query.language, number: parsed.number,
+                                         previous: draft.metadata)
+            }
+        }
+        throw CatalogError.ambiguous
     }
 }
 

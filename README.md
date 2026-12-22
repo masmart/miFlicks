@@ -7,7 +7,20 @@ Native SwiftUI and AppKit video queue for macOS. Search movies, TV shows and ind
 1. Open `miFlicks.xcodeproj` in Xcode 16 or later on macOS 14 or later. Select **miFlicks → My Mac** and press **⌘R**.
 2. Drop a video into the queue or use **⌘O**. Open **Metadata** with **⌘2**. The Name and Show magnifiers search the US Apple catalog in English by default. You can try it without keys using **⇧⌘O** to load the F1 sample, then opening the Name magnifier.
 3. For posters, cast, credits and additional languages, open **miFlicks → Settings…** with **⌘,** and paste your **API Read Access Token** from [TMDB API settings](https://www.themoviedb.org/settings/api). Use the long read token. The short v3 API key is a different credential.
-4. Choose your preferred language. Select **Identify videos when added** to enable automatic lookup for new files. It starts off. Click **Test Connection**, then **Save**.
+4. Choose your preferred language. Automatic lookup is on for fresh installations. Existing preferences are preserved. If upgrading, check **Identify videos when added** before importing. Click **Test Connection**, then **Save**.
+
+## Import a file
+
+Choosing videos with **⌘O** and dropping them from Finder use the same import path. File inspection and catalog search run concurrently. Local details appear as soon as the scan finishes. You can edit tracks and chapters while the title search runs. Editing metadata before a response arrives keeps your edits and skips that response.
+
+- **Settings → Details** lists duration, the first video stream, resolution, chapter count and audio and subtitle languages. Hover over a truncated value to see it in full.
+- **Metadata** combines the catalog record with local video definition, comment and technical tags when available. Reset restores the filename and embedded metadata. A missing or ambiguous match leaves these values available for manual search.
+- **Chapters** reads the source timestamps and titles. Untitled chapters receive a number. Restore Original Chapters keeps the original labels. Empty files without chapter markers get no invented markers.
+- **Tracks** shows individual embedded audio and subtitle streams, their language tags, codec, channel count, sample rate and forced subtitle flags where exposed. A track language alone cannot distinguish a dub from commentary. Missing language tags appear as Unknown. External subtitles are outside this scan.
+
+MKV and WebM use a bounded, seek-based Swift reader for the first segment and default visible chapter edition. It skips media payloads. Unknown-sized clusters can hide later metadata. MP4, M4V, MOV and other supported files use AVFoundation. Coverage of older containers and unusual codecs depends on the system. An unsupported or damaged file can still be searched by name. No external tools are required.
+
+For a quick check, import either file in `Tests/Fixtures`. These two-second black clips contain silent audio tracks tagged English and Persian, a Persian subtitle, and chapters at 0 and 1.250 seconds. Their filenames exercise Dune (2021) lookup. The embedded title is “Local title” so offline and online results are easy to tell apart.
 
 ### Providers
 
@@ -37,12 +50,13 @@ The app stores API credentials in macOS Keychain. TheTVDB login tokens live in m
 
 With automatic lookup on, the selected service receives a title derived from the basename, the requested language where supported, and identifiers and episode numbers for detail requests. Manual text searches are sent after a short pause. Images load from provider servers. The app does not upload video contents or folder paths. Turn off **Identify videos when added** for manual lookup only.
 
-The queue and metadata edits are session-only. Removing an item does not remove the video. Start previews progress only. Video parsing, encoding, writing metadata into files, deleting files and adding to TV are outside this build.
+The app opens selected files read-only during inspection. The queue and edits are session-only. Removing an item leaves the video intact. Start previews progress only. Encoding, writing metadata into files, deleting files and adding to TV are outside this build.
 
 ## Development
 
 | Area | Files |
 | --- | --- |
+| Import | `miFlicks/Import` reads local container headers and maps them to the inspectors. |
 | Catalog | `miFlicks/Catalog` holds filename parsing, ranking, network requests, provider clients and Keychain storage. |
 | Window | `miFlicks/Application` contains the scene, commands, settings and previews. |
 | Queue | `miFlicks/Models` and `miFlicks/Queue` manage editable drafts, selection and previews. |

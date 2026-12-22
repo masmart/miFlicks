@@ -93,6 +93,7 @@ actor AppleCatalog {
             info.show = parent.artistName?.nonempty ?? hit.title
             if let season = parent.season, number == nil { info.season = String(season) }
         }
+        info.synopsis = record.longDescription?.nonempty ?? record.shortDescription ?? ""
         info.releaseDate = date
         info.genre = record.primaryGenreName ?? parent.primaryGenreName ?? ""
         info.contentRating = record.contentAdvisoryRating ?? parent.contentAdvisoryRating ?? "None"

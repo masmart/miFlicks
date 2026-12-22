@@ -43,6 +43,7 @@ struct MetadataInspector: View {
                 IconButton("arrow.clockwise", "Reset metadata") { resetPresented = true }
                     .confirmationDialog("Restore metadata for this video?", isPresented: $resetPresented) {
                         Button("Restore Original Metadata", role: .destructive) {
+                            item.lookupTask?.cancel()
                             item.lookupMessage = nil
                             item.metadata = item.original.metadata
                         }
@@ -85,6 +86,21 @@ struct MetadataInspector: View {
     }
 
     @ViewBuilder private var basicFields: some View {
+        if item.original.isFile && !catalog.isDemo && !catalog.preferences.automatic {
+            SettingsLink { Text("Enable automatic lookup in Settings…") }
+                .buttonStyle(.link).font(.caption).padding(.leading, 20)
+        }
+        if item.identifying {
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text("Looking up title…").font(.caption)
+            }.padding(.leading, 20)
+        }
+        if let warning = item.fileWarning {
+            Label(warning, systemImage: "exclamationmark.triangle")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .padding(.leading, 20)
+        }
         if let message = item.lookupMessage {
             Label(message, systemImage: "info.circle")
                 .font(.caption).foregroundStyle(.secondary)

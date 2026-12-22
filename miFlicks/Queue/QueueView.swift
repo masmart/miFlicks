@@ -133,7 +133,7 @@ private struct QueueTile: View {
         Button(action: select) {
             VStack(spacing: 0) {
                 ZStack {
-                    if item.loading {
+                    if item.loading || item.identifying {
                         Color.black
                             .frame(width: Layout.thumbnail.width, height: 100)
                             .overlay(alignment: .topTrailing) {
@@ -265,7 +265,7 @@ private struct QueuePopover: View {
                                         .clipped().clipShape(RoundedRectangle(cornerRadius: 3))
                                     Text(item.displayName).lineLimit(1)
                                     Spacer()
-                                    if item.loading {
+                                    if item.loading || item.identifying {
                                         ProgressView().controlSize(.small)
                                     } else if item.id == workspace.selection {
                                         Image(systemName: "checkmark").foregroundStyle(Color.accentColor)

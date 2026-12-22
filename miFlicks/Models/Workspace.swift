@@ -3,7 +3,12 @@ import Observation
 
 @Observable
 final class Workspace {
-    let connection = CatalogConnection()
+    let connection: CatalogConnection
+
+    init(connection: CatalogConnection = CatalogConnection()) {
+        self.connection = connection
+    }
+
     private(set) var items: [QueueItem] = []
     private(set) var selection: UUID?
     private var pendingSelection: UUID?
@@ -13,7 +18,7 @@ final class Workspace {
 
     var selected: QueueItem? { items.first { $0.id == selection } }
     var isPreviewing: Bool { progress != nil }
-    var canStart: Bool { !items.isEmpty && !items.contains { $0.loading } }
+    var canStart: Bool { !items.isEmpty && !items.contains { $0.loading || $0.identifying } }
     var canRemove: Bool { selection != nil && !isPreviewing }
 
     @discardableResult

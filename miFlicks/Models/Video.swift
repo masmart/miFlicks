@@ -36,7 +36,7 @@ enum PeopleField: String, CaseIterable, Identifiable {
     var id: Self { self }
 }
 
-struct Metadata {
+struct Metadata: Equatable {
     var name: String
     var year = ""
     var show = ""
@@ -129,6 +129,7 @@ struct Track: Identifiable {
     var encoding = "Unicode (UTF-8)"
     var linkedTrack: UUID?
     var forced = "No"
+    var sourceLabel: String?
 
     static func example(_ kind: Kind) -> Track {
         switch kind {
@@ -153,7 +154,7 @@ struct VideoDraft {
     var sampleTracks: Bool = false
     var isFile = false
 
-    // Only the basename enters the queue. We never keep a file URL or open the video.
+    // The URL is held only by the import operation. Lookups use the basename.
     static func placeholder(for filename: String) -> VideoDraft {
         let basename = (filename as NSString).lastPathComponent
         let parsed = MediaTitle.filename(basename)
@@ -214,7 +215,10 @@ struct VideoDraft {
 @Observable
 final class QueueItem: Identifiable {
     let id = UUID()
-    let original: VideoDraft
+    private(set) var original: VideoDraft
+    private(set) var originalChapters: [Chapter]
+    private(set) var fileWarning: String?
+    var identifying = false
     var loading: Bool
     var lookupMessage: String?
     @ObservationIgnored var lookupTask: Task<Void, Never>?
@@ -231,7 +235,9 @@ final class QueueItem: Identifiable {
         metadata = draft.metadata
         let stem = (draft.sourceName as NSString).deletingPathExtension
         output = OutputOptions(filename: stem + ".m4v")
-        chapters = Chapter.numbered(draft.chapterTimes)
+        let initialChapters = Chapter.numbered(draft.chapterTimes)
+        originalChapters = initialChapters
+        chapters = initialChapters
         if draft.sampleTracks {
             let stereo = Track.example(.stereo)
             var surround = Track.example(.surround)
@@ -244,6 +250,18 @@ final class QueueItem: Identifiable {
                 Track(kind: .subtitle, input: "3GPP, 02:35:18.310", enabled: false, language: $0)
             }
         }
+    }
+
+    func install(_ file: FileInspection) {
+        original.duration = file.duration
+        original.stream = file.stream
+        original.chapterTimes = file.chapters.map(\.time)
+        file.apply(to: &original.metadata)
+        metadata = original.metadata
+        tracks = file.tracks
+        originalChapters = file.chapters
+        chapters = file.chapters
+        fileWarning = file.warning
     }
 
     var displayName: String {

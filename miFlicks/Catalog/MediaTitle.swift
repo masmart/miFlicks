@@ -35,7 +35,7 @@ struct MediaTitle: Equatable {
         } else {
             number = nil
         }
-        if let noise = value.range(of: #"(?i)[\s._\-\[(]+(?:\d{3,4}x\d{3,4}|2160p|1080[pi]|720p|480p|4k|uhd|hdr10?|hdr|dovi|blu[ ._-]?ray|b[dr]rip|web[ ._-]?(?:dl|rip)|hdtv|remux|x26[45]|h\.?26[45]|hevc|aac|ac3|dvdrip|av1)(?:\b|_)"#, options: .regularExpression) {
+        if let noise = value.range(of: #"(?i)[\s._\-\[(]+(?:\d{3,4}x\d{3,4}|2160p|1080[pi]|720p|480p|4k|uhd|hdr10?|hdr|dovi|blu[ ._-]?ray|b[dr]rip|web[ ._-]?(?:dl|rip)|hdtv|remux|x26[45]|h\.?26[45]|hevc|aac|ac3|dvdrip|av1|10[ ._-]?bit|dual[ ._-]?audio|multi[ ._-]?audio|dubbed|persian[ ._-]?dub|atmos|truehd|repack|proper|imax[ ._-]?enhanced|ddp\d|dts(?:[ ._-]?hd)?|amzn[ ._-]?web|nf[ ._-]?web)(?:\b|_)"#, options: .regularExpression) {
             value = String(value[..<noise.lowerBound])
         }
         if let date = match(#"[\s._\-\[(]+((?:19|20)\d{2})[\s._\-\])]*$"#),
@@ -50,7 +50,10 @@ struct MediaTitle: Equatable {
     }
 
     static func filename(_ filename: String) -> MediaTitle {
-        MediaTitle(((filename as NSString).lastPathComponent as NSString).deletingPathExtension)
+        let stem = ((filename as NSString).lastPathComponent as NSString).deletingPathExtension
+        let cleaned = stem.replacingOccurrences(of: #"^\s*(?:\[[^\]]+\][\s._-]*)+(?=[^\s._-])"#,
+                                                with: "", options: .regularExpression)
+        return MediaTitle(cleaned)
     }
 }
 
@@ -137,6 +140,8 @@ struct CatalogHit: Identifiable {
         guard !target.isEmpty, kind == query.kind, query.year.isEmpty || query.year == year else { return false }
         let titles = [title.comparisonTitle, original.comparisonTitle]
         if titles.contains(target) { return true }
+        if source == .apple, !year.isEmpty, title.hasSuffix("(\(year))"),
+           String(title.dropLast(year.count + 2)).comparisonTitle == target { return true }
         // A year-qualified title can omit the catalogue suffix, e.g. "F1.2025".
         return kind == .movie && !query.year.isEmpty && titles.contains(target + " the movie")
     }

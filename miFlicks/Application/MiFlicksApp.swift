@@ -94,7 +94,7 @@ extension Workspace {
     func chooseFiles() {
         let panel = NSOpenPanel()
         panel.title = "Add Videos to Queue"
-        panel.message = "The app uses the names of selected videos. Your files stay unchanged."
+        panel.message = "Read chapters and tracks locally. Automatic lookup searches by title. Your files stay unchanged."
         panel.prompt = "Add"
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = true
@@ -105,20 +105,25 @@ extension Workspace {
 
     @MainActor
     func accept(_ urls: [URL]) -> Bool {
-        let drafts = urls.filter { $0.isFileURL && Self.videoTypes.contains($0.pathExtension.lowercased()) }
-            .map { VideoDraft.placeholder(for: $0.lastPathComponent) }
-        guard !drafts.isEmpty, !isPreviewing else { return false }
-        stage(drafts)
+        let videos = urls.filter { $0.isFileURL && Self.videoTypes.contains($0.pathExtension.lowercased()) }
+        guard !videos.isEmpty, !isPreviewing else { return false }
+        stageInputs(videos.map { (VideoDraft.placeholder(for: $0.lastPathComponent), $0) })
         return true
     }
 
     @MainActor
     func stage(_ drafts: [VideoDraft]) {
-        let ids = insert(drafts, loading: true)
+        stageInputs(drafts.map { ($0, nil) })
+    }
+
+    @MainActor
+    private func stageInputs(_ inputs: [(draft: VideoDraft, url: URL?)]) {
+        let ids = insert(inputs.map { $0.draft }, loading: true)
         guard !ids.isEmpty else { return }
         // Limit concurrent lookups within a Finder drop without blocking the first selection.
         var lanes = [Task<Void, Never>?](repeating: nil, count: 3)
         for (offset, item) in items.suffix(ids.count).enumerated() {
+            let url = inputs[offset].url
             let lane = offset % lanes.count
             let prior = lanes[lane]
             let task = Task { @MainActor [weak self, weak item] in
@@ -126,25 +131,41 @@ extension Workspace {
                 guard let self, let item, !Task.isCancelled else { return }
                 defer {
                     item.lookupTask = nil
-                    self.finishLoading([item.id])
+                    item.identifying = false
+                    if item.loading { self.finishLoading([item.id]) }
                 }
-                if !item.original.isFile {
+                guard let url else {
                     try? await Task.sleep(for: .milliseconds(850))
                     return
                 }
+                async let local = FileInspection.read(url)
                 if !self.connection.loaded { await self.connection.restore() }
                 guard !Task.isCancelled else { return }
                 let catalog = self.connection.catalog
-                guard !catalog.isDemo, catalog.preferences.automatic else {
+                let draft = item.original
+                let automatic = !catalog.isDemo && catalog.preferences.automatic
+                async let online: Metadata? = automatic ? try await catalog.identify(draft) : nil
+                let file = await local
+                guard !Task.isCancelled else { return }
+                item.install(file)
+                item.identifying = automatic
+                self.finishLoading([item.id])
+                guard automatic else {
                     item.lookupMessage = self.connection.errorMessage
                     return
                 }
+                // Chapters and tracks are editable while the catalog is responding.
+                // A manual metadata edit, queue removal or provider change takes priority.
+                let baseline = item.metadata
                 do {
-                    let info = try await catalog.identify(item.original)
-                    guard !Task.isCancelled, self.connection.catalog.revision == catalog.revision else { return }
+                    guard var info = try await online, !Task.isCancelled,
+                          self.connection.catalog.revision == catalog.revision,
+                          item.metadata == baseline else { return }
+                    info.keepFileFields(from: baseline)
                     item.metadata = info
                 } catch {
-                    guard !Task.isCancelled, self.connection.catalog.revision == catalog.revision else { return }
+                    guard !Task.isCancelled, self.connection.catalog.revision == catalog.revision,
+                          item.metadata == baseline else { return }
                     item.lookupMessage = error.localizedDescription
                 }
             }

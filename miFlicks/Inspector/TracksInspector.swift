@@ -17,6 +17,10 @@ struct TracksInspector: View {
                             Check(label: "Large File Size Support", value: $item.largeFile)
                         }
                     }
+                    if item.original.isFile && item.tracks.isEmpty {
+                        Text(item.fileWarning ?? "No embedded audio or subtitles found.")
+                            .foregroundStyle(.secondary).font(.caption).padding(.leading, 20)
+                    }
                     InspectorSection("Video Track") {
                         Readout(label: "Input", value: item.original.stream)
                         Readout(label: "Output", value: item.original.stream)
@@ -105,20 +109,24 @@ private struct TrackSection: View {
     }
 
     var body: some View {
-        InspectorSection(track.kind.rawValue, remove: remove) {
+        InspectorSection(track.sourceLabel ?? track.kind.rawValue, remove: remove) {
             Readout(label: "Input", value: track.input)
             if track.kind != .subtitle { Readout(label: "Output", value: track.output) }
             FormRow(label: "") {
                 Check(label: "Enabled", value: $track.enabled)
-                    .disabled(track.kind == .surround)
             }
             FormRow(label: "Language") {
-                Choice(label: "Language", value: $track.language, options: Self.languages)
+                Choice(label: "Language", value: $track.language,
+                       options: Self.languages.contains(track.language) ? Self.languages : [track.language] + Self.languages)
             }
             if track.kind == .subtitle {
-                FormRow(label: "Text Encoding") {
-                    Choice(label: "Text Encoding", value: $track.encoding,
-                           options: ["Unicode (UTF-8)", "Unicode (UTF-16)", "Arabic (Windows-1256)", "Western (ISO-8859-1)"])
+                if track.encoding == "Bitmap" {
+                    Readout(label: "Encoding", value: "Bitmap")
+                } else {
+                    FormRow(label: "Text Encoding") {
+                        Choice(label: "Text Encoding", value: $track.encoding,
+                               options: ["Unknown", "Unicode (UTF-8)", "Unicode (UTF-16)", "Arabic (Windows-1256)", "Western (ISO-8859-1)"])
+                    }
                 }
             }
             FormRow(label: linkTitle) {

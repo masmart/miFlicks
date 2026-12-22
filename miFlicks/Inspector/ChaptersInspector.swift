@@ -9,6 +9,10 @@ struct ChaptersInspector: View {
             ScrollViewReader { reader in
                 InspectorScroll {
                     InspectorSection("Chapters") {
+                        if item.original.isFile && item.chapters.isEmpty {
+                            Text(item.fileWarning ?? "No embedded chapters found.")
+                                .foregroundStyle(.secondary).font(.caption).padding(.leading, 20)
+                        }
                         VStack(spacing: 7) {
                             ForEach($item.chapters) { $chapter in
                                 let first = item.chapters.first?.id == chapter.id
@@ -62,7 +66,7 @@ struct ChaptersInspector: View {
                     .disabled(item.chapters.isEmpty)
                     Button("Restore Original Chapters") {
                         selectedID = nil
-                        item.chapters = Chapter.numbered(item.original.chapterTimes)
+                        item.chapters = item.originalChapters
                     }
                 }
             }
