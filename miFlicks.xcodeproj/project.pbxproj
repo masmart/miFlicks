@@ -27,6 +27,8 @@
 		A1F11C550000000000000078 /* TracksInspector.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C550000000000000077 /* TracksInspector.swift */; };
 		A1F11C5500000000000000A1 /* MetadataLookup.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C5500000000000000A8 /* MetadataLookup.swift */; };
 		A1F11C55000000000000007B /* Video.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C55000000000000007A /* Video.swift */; };
+		0710AA652F04FB0C1D9EC560 /* MetadataActions.swift in Sources */ = { isa = PBXBuildFile; fileRef = 62EC2DA7B26472E7034E2035 /* MetadataActions.swift */; };
+		1911781AFF26641B008629A9 /* VideoOutput.swift in Sources */ = { isa = PBXBuildFile; fileRef = 3104E818E4BFA23CE2E78D6A /* VideoOutput.swift */; };
 		A1F11C55000000000000007D /* Workspace.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C55000000000000007C /* Workspace.swift */; };
 		A1F11C550000000000000080 /* QueueView.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C55000000000000007F /* QueueView.swift */; };
 		A1F11C5500000000000000B5 /* Branding.xcassets in Resources */ = { isa = PBXBuildFile; fileRef = A1F11C5500000000000000BE /* Branding.xcassets */; };
@@ -39,6 +41,7 @@
 		A1F11C5500000000000000C4 /* ImportTests.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C5500000000000000CA /* ImportTests.swift */; };
 		A1F11C5500000000000000A6 /* LookupTests.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C5500000000000000AD /* LookupTests.swift */; };
 		A1F11C550000000000000086 /* WindowTests.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C550000000000000085 /* WindowTests.swift */; };
+		2FC2512ED2ED464041F1FF13 /* FeatureTests.swift in Sources */ = { isa = PBXBuildFile; fileRef = 4F0F3A5BE55C353A0C84BDB2 /* FeatureTests.swift */; };
 		A1F11C550000000000000088 /* WorkspaceTests.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C550000000000000087 /* WorkspaceTests.swift */; };
 		A1F11C5500000000000000C5 /* Dune.2021.720p.mkv in Resources */ = { isa = PBXBuildFile; fileRef = A1F11C5500000000000000CB /* Dune.2021.720p.mkv */; };
 		A1F11C5500000000000000C6 /* Dune.2021.720p.mp4 in Resources */ = { isa = PBXBuildFile; fileRef = A1F11C5500000000000000CC /* Dune.2021.720p.mp4 */; };
@@ -76,6 +79,8 @@
 		A1F11C550000000000000077 /* TracksInspector.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TracksInspector.swift; sourceTree = "<group>"; };
 		A1F11C5500000000000000A8 /* MetadataLookup.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetadataLookup.swift; sourceTree = "<group>"; };
 		A1F11C55000000000000007A /* Video.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Video.swift; sourceTree = "<group>"; };
+		62EC2DA7B26472E7034E2035 /* MetadataActions.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetadataActions.swift; sourceTree = "<group>"; };
+		3104E818E4BFA23CE2E78D6A /* VideoOutput.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoOutput.swift; sourceTree = "<group>"; };
 		A1F11C55000000000000007C /* Workspace.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Workspace.swift; sourceTree = "<group>"; };
 		A1F11C55000000000000007F /* QueueView.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QueueView.swift; sourceTree = "<group>"; };
 		A1F11C5500000000000000BE /* Branding.xcassets */ = { isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Branding.xcassets; sourceTree = "<group>"; };
@@ -88,6 +93,7 @@
 		A1F11C5500000000000000CA /* ImportTests.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportTests.swift; sourceTree = "<group>"; };
 		A1F11C5500000000000000AD /* LookupTests.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LookupTests.swift; sourceTree = "<group>"; };
 		A1F11C550000000000000085 /* WindowTests.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowTests.swift; sourceTree = "<group>"; };
+		4F0F3A5BE55C353A0C84BDB2 /* FeatureTests.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeatureTests.swift; sourceTree = "<group>"; };
 		A1F11C550000000000000087 /* WorkspaceTests.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceTests.swift; sourceTree = "<group>"; };
 		A1F11C5500000000000000CB /* Dune.2021.720p.mkv */ = { isa = PBXFileReference; lastKnownFileType = file; path = Dune.2021.720p.mkv; sourceTree = "<group>"; };
 		A1F11C5500000000000000CC /* Dune.2021.720p.mp4 */ = { isa = PBXFileReference; lastKnownFileType = file; path = Dune.2021.720p.mp4; sourceTree = "<group>"; };
@@ -165,6 +171,8 @@
 			children = (
 				A1F11C5500000000000000A8 /* MetadataLookup.swift */,
 				A1F11C55000000000000007A /* Video.swift */,
+				62EC2DA7B26472E7034E2035 /* MetadataActions.swift */,
+				3104E818E4BFA23CE2E78D6A /* VideoOutput.swift */,
 				A1F11C55000000000000007C /* Workspace.swift */,
 			);
 			path = Models;
@@ -230,6 +238,7 @@
 				A1F11C5500000000000000CA /* ImportTests.swift */,
 				A1F11C5500000000000000AD /* LookupTests.swift */,
 				A1F11C550000000000000085 /* WindowTests.swift */,
+				4F0F3A5BE55C353A0C84BDB2 /* FeatureTests.swift */,
 				A1F11C550000000000000087 /* WorkspaceTests.swift */,
 				A1F11C5500000000000000CE /* Fixtures */,
 			);
@@ -372,6 +381,8 @@
 				A1F11C550000000000000078 /* TracksInspector.swift in Sources */,
 				A1F11C5500000000000000A1 /* MetadataLookup.swift in Sources */,
 				A1F11C55000000000000007B /* Video.swift in Sources */,
+				0710AA652F04FB0C1D9EC560 /* MetadataActions.swift in Sources */,
+				1911781AFF26641B008629A9 /* VideoOutput.swift in Sources */,
 				A1F11C55000000000000007D /* Workspace.swift in Sources */,
 				A1F11C550000000000000080 /* QueueView.swift in Sources */,
 			);
@@ -385,6 +396,7 @@
 				A1F11C5500000000000000C4 /* ImportTests.swift in Sources */,
 				A1F11C5500000000000000A6 /* LookupTests.swift in Sources */,
 				A1F11C550000000000000086 /* WindowTests.swift in Sources */,
+				2FC2512ED2ED464041F1FF13 /* FeatureTests.swift in Sources */,
 				A1F11C550000000000000088 /* WorkspaceTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

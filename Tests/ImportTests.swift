@@ -14,6 +14,7 @@ final class ImportTests: XCTestCase {
             XCTAssertNil(file.warning, ext)
             XCTAssertEqual(file.definition, "HD 720p", ext)
             XCTAssertTrue(file.stream.contains("1280 × 720"), ext)
+            XCTAssertEqual(file.videoStream?.codec, "H.264", ext)
             XCTAssertNotEqual(file.duration, "—", ext)
             XCTAssertEqual(file.chapters.map(\.title), ["Arrival", "پایان"], ext)
             XCTAssertEqual(file.chapters.map(\.time), ["00:00:00.000", "00:00:01.250"], ext)
@@ -22,6 +23,8 @@ final class ImportTests: XCTestCase {
             XCTAssertEqual(file.tracks.first { $0.kind == .surround }?.language, "Persian", ext)
             XCTAssertEqual(file.tracks.first { $0.kind == .subtitle }?.language, "Persian", ext)
             if ext == "mkv" {
+                XCTAssertEqual(file.videoStream?.avcConfiguration, "High@3.1")
+                XCTAssertEqual(file.tracks.first { $0.kind == .surround }?.sourceLabel, "Persian dub")
                 XCTAssertEqual(file.tracks.last?.forced, "Yes")
                 XCTAssertEqual(file.tags["comment"], "Local comment")
             }

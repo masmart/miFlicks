@@ -14,9 +14,15 @@ struct SettingsInspector: View {
         InspectorScroll {
             InspectorSection("General", expanded: true) {
                 FormRow(label: "Preset") {
-                    Choice(label: "Preset", value: $item.output.preset,
-                           options: ["Apple compatible", "Update Metadata", "H.264", "HEVC", "iPhone", "iPad", "Apple TV"],
-                           symbol: item.output.preset == "Apple compatible" ? "apple.logo" : "film")
+                    Picker("Preset", selection: $item.output.preset) {
+                        ForEach(VideoPreset.allCases) { preset in
+                            if preset == .metadata { Divider() }
+                            Label(preset.rawValue, systemImage: preset.symbol).tag(preset)
+                        }
+                    }
+                    .labelsHidden().pickerStyle(.menu).controlSize(.small)
+                    .frame(maxWidth: .infinity)
+                    .help("Preview output settings in Tracks. No files are converted.")
                 }
                 FormRow(label: "Destination") {
                     Choice(label: "Destination", value: $item.output.destination,
@@ -39,6 +45,7 @@ struct SettingsInspector: View {
                 Readout(label: "Source", value: item.original.sourceName)
                 Readout(label: "Duration", value: item.original.duration)
                 Readout(label: "Video", value: item.original.stream)
+                Readout(label: "Output", value: item.plannedStream)
                 Readout(label: "Chapters", value: String(item.chapters.count))
                 Readout(label: "Audio", value: languages(subtitles: false))
                 Readout(label: "Subtitles", value: languages(subtitles: true))

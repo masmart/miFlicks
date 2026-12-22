@@ -3,7 +3,8 @@ import Foundation
 /// Container facts stay independent of the remote record and its language.
 struct FileInspection {
     var duration = "—"
-    var stream = "—"
+    var videoStream: VideoStream?
+    var stream: String { videoStream?.description(duration: duration) ?? "—" }
     var definition = ""
     var chapters: [Chapter] = []
     var tracks: [Track] = []
@@ -41,19 +42,18 @@ struct FileInspection {
         chapters.append(Chapter(time: time, title: label))
     }
 
-    mutating func video(codec: String, width: Int, height: Int, rate: Double = 0) {
-        guard stream == "—" else { return }
-        var values = [codec]
+    mutating func video(codec: String, width: Int, height: Int, rate: Double = 0,
+                        name: String? = nil, avcHeader: [UInt8] = []) {
+        guard videoStream == nil else { return }
+        videoStream = VideoStream(codec: codec, width: width, height: height, rate: rate,
+                                  name: name?.nonempty, avcConfiguration: VideoStream.profileLevel(avcHeader))
         if width > 0 && height > 0 {
-            values.append("\(width) × \(height)")
             let long = max(width, height), short = min(width, height)
             if long >= 3840 || short >= 2160 { definition = "4K" }
             else if long >= 1920 || short >= 1080 { definition = "HD 1080p" }
             else if long >= 1280 || short >= 720 { definition = "HD 720p" }
             else { definition = "SD" }
         }
-        if rate.isFinite && rate > 0 { values.append(String(format: "%.2f fps", rate)) }
-        stream = values.joined(separator: ", ")
     }
 
     static func language(_ code: String?) -> String {
@@ -72,14 +72,30 @@ struct FileInspection {
         var labels = [codec]
         if channels > 0 { labels.append("\(channels) ch") }
         if sampleRate.isFinite && sampleRate > 0 { labels.append(String(format: "%.0f Hz", sampleRate)) }
-        if let name = name?.nonempty { labels.append(name) }
+        if duration != "—" { labels.append(duration) }
         let kind: Track.Kind = subtitle ? .subtitle : (channels > 2 ? .surround : .stereo)
         let input = labels.joined(separator: ", ")
         var track = Track(kind: kind, input: input, output: subtitle ? "" : input, enabled: enabled,
                           language: Self.language(language), encoding: encoding, forced: forced ? "Yes" : "No")
-        track.sourceLabel = subtitle ? "Subtitle Track" : (channels == 1 ? "Mono Audio" :
-            (channels == 0 ? "Audio Track" : kind.rawValue))
+        let fallback = channels == 1 ? "Mono Audio" : (channels == 0 ? "Audio Track" : kind.rawValue)
+        track.sourceLabel = name?.nonempty ?? (subtitle ? "Subtitle Track" : fallback)
         tracks.append(track)
+    }
+
+    /// Available even when the network is offline. No file URL is retained.
+    var embeddedMetadata: Metadata? {
+        guard warning == nil, !tags.isEmpty || !definition.isEmpty else { return nil }
+        var info = Metadata(name: "")
+        apply(to: &info)
+        return info
+    }
+
+    mutating func setIndex(_ bytes: [UInt8], prefix: String) {
+        guard bytes.count >= 6 else { return }
+        let number = Int(bytes[2]) * 256 + Int(bytes[3])
+        let count = Int(bytes[4]) * 256 + Int(bytes[5])
+        if number > 0 { tags[prefix + " Number"] = String(number) }
+        if count > 0 { tags[prefix + " Count"] = String(count) }
     }
 
     func apply(to metadata: inout Metadata) {
@@ -88,6 +104,13 @@ struct FileInspection {
         if let genre = tags["genre"] { metadata.genre = genre }
         if let description = tags["description"] { metadata.synopsis = description }
         if let comment = tags["comment"] { metadata.comment = comment }
+        if let show = tags["show"]?.nonempty { metadata.show = show }
+        if let season = tags["season"] { metadata.season = season }
+        if let episode = tags["episode"] { metadata.episode = episode }
+        if !metadata.show.isEmpty || !metadata.episode.isEmpty { metadata.kind = "TV Show" }
+        for key in Metadata.sortingFields {
+            if let value = tags[key]?.nonempty { metadata.sorting[key] = value }
+        }
         if let date = tags["date"] {
             metadata.releaseDate = date
             if metadata.year.isEmpty, date.count >= 4, Int(date.prefix(4)) != nil {
@@ -108,6 +131,8 @@ extension Metadata {
         for key in ["Encoding Tool", "Creation Date", "Copyright", "Encoded by"] {
             if let value = local.advanced[key] { advanced[key] = value }
         }
+        sorting.merge(local.sorting) { current, existing in existing.nonempty ?? current }
+        useDVDOrder = local.useDVDOrder
         if comment.isEmpty { comment = local.comment }
         if synopsis.isEmpty { synopsis = local.synopsis }
         if genre.isEmpty { genre = local.genre }

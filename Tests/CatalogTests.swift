@@ -72,7 +72,7 @@ final class CatalogTests: XCTestCase {
         XCTAssertEqual(info.genre, "Drama")
         XCTAssertEqual(info.contentRating, "PG")
         XCTAssertEqual(info.images.count, 2)
-        XCTAssertEqual(info.artwork, .remote(URL(string: "https://image.tmdb.org/t/p/w780/wide.jpg")!))
+        XCTAssertEqual(info.artwork, .remote(URL(string: "https://image.tmdb.org/t/p/w500/poster.jpg")!))
     }
 
     func testMovieYearDisambiguationAndPrivacy() async throws {
@@ -191,7 +191,7 @@ final class CatalogTests: XCTestCase {
             }
             return (Data(), 401)
         }
-        let catalog = Catalog(credentials: CatalogCredentials(tvdbKey: "sample-key"), http: http)
+        let catalog = Catalog(credentials: CatalogCredentials(tmdbToken: "", tvdbKey: "sample-key"), http: http)
         do {
             _ = try await catalog.search(CatalogQuery(text: "Example", kind: .series, language: .english))
             XCTFail("Invalid login must surface an error")
@@ -210,7 +210,7 @@ final class CatalogTests: XCTestCase {
         let query = CatalogQuery(text: "F1", kind: .movie, language: .english)
         let demo = try await Catalog(http: http).search(query)
         XCTAssertEqual(demo.first?.source, .demo)
-        let tvOnly = Catalog(credentials: CatalogCredentials(tvdbKey: "key"), http: http)
+        let tvOnly = Catalog(credentials: CatalogCredentials(tmdbToken: "", tvdbKey: "key"), http: http)
         do {
             _ = try await tvOnly.search(query)
             XCTFail("Missing movie token")

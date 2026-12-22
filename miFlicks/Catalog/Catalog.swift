@@ -105,6 +105,7 @@ struct CatalogCredentials: Codable, Equatable {
     var tvdbKey = ""
     var tvdbPIN = ""
 
+    static let empty = CatalogCredentials(tmdbToken: "", tvdbKey: "", tvdbPIN: "")
     var isEmpty: Bool { tmdbToken.isEmpty && tvdbKey.isEmpty }
 }
 
@@ -127,7 +128,7 @@ struct Catalog {
     private let tmdb: TMDBClient?
     private let tvdb: TVDBClient?
 
-    init(credentials: CatalogCredentials = CatalogCredentials(),
+    init(credentials: CatalogCredentials = .empty,
          preferences: CatalogPreferences = CatalogPreferences(), http: CatalogHTTP = .live) {
         self.preferences = preferences
         apple = credentials.isEmpty && preferences.useApple ? AppleCatalog(http: http) : nil
@@ -192,6 +193,7 @@ struct Catalog {
                  previous: Metadata) async throws -> Metadata {
         var info: Metadata
         let episode = hit.kind == .series ? number : nil
+        let dvd = hit.source == .tvdb && previous.useDVDOrder && episode != nil
         switch hit.source {
         case .apple:
             guard let apple else { throw CatalogError.unavailable }
@@ -204,21 +206,25 @@ struct Catalog {
             info = try await tmdb.details(hit, language: language, number: episode)
         case .tvdb:
             guard let tvdb else { throw CatalogError.missingKey(.tvdb) }
-            info = try await tvdb.details(hit, language: language, number: episode)
+            info = try await tvdb.details(hit, language: language, number: episode, dvdOrder: dvd)
         }
         try Task.checkCancellation()
         info.source = hit.source
-        info.catalogID = hit.id + (episode.map { "/" + $0.label } ?? "")
+        info.catalogID = hit.id + (dvd ? "/dvd" : "") + (episode.map { "/" + $0.label } ?? "")
         if let episode {
-            info.season = String(episode.season)
-            info.episode = String(episode.episode)
+            if dvd {
+                info.season = previous.season
+                info.episode = previous.episode
+            } else {
+                info.season = String(episode.season)
+                info.episode = String(episode.episode)
+            }
         }
         if previous.catalogID == info.catalogID {
             info.artwork = previous.artwork
             if previous.artwork != .none && !info.images.contains(previous.artwork) {
                 info.images.insert(previous.artwork, at: 0)
             }
-            info.sorting = previous.sorting
             info.advanced = previous.advanced
             info.comment = previous.comment
             info.rating = previous.rating
@@ -228,6 +234,11 @@ struct Catalog {
         }
         // Definition describes the user's file, not the edition listed in a catalogue.
         info.keepFileFields(from: previous)
+        if let episode, dvd {
+            info.sorting["DVD Season Number"] = String(episode.season)
+            info.sorting["DVD Episode Number"] = String(episode.episode)
+        }
+        info.inferGenreID()
         return info
     }
 
@@ -237,15 +248,28 @@ struct Catalog {
         let query = CatalogQuery(text: parsed.name, kind: parsed.number == nil ? .movie : .series,
                                  language: preferences.language, year: parsed.year, number: parsed.number)
         var candidate: CatalogHit?
+        var possibleAlias: CatalogHit?
+        var resultCount = 0
         // Bound automatic requests. Never accept a duplicate or an incomplete result set.
         for index in 1...3 {
             try Task.checkCancellation()
             let page = try await searchPage(query, number: index)
+            for hit in page.hits where query.year.isEmpty || hit.year == query.year {
+                resultCount += 1
+                possibleAlias = hit
+            }
             for hit in page.hits where hit.matches(query) {
                 if let candidate, candidate.id != hit.id { throw CatalogError.ambiguous }
                 candidate = hit
             }
             if !page.hasMore {
+                // A transliterated filename may differ from both the localized and native title.
+                // Require a single result and a verified provider alias, never just first place.
+                if candidate == nil, resultCount == 1, let hit = possibleAlias,
+                   hit.source == .tmdb, let tmdb {
+                    let verified = try await tmdb.containsAlias(for: hit, matching: query.text)
+                    if verified { candidate = hit }
+                }
                 guard let candidate else { throw CatalogError.noMatch }
                 return try await resolve(candidate, language: query.language, number: parsed.number,
                                          previous: draft.metadata)

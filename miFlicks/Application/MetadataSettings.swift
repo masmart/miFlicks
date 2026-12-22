@@ -82,9 +82,7 @@ struct MetadataSettings: View {
                             }
                         }
                         Picker("Metadata language", selection: $preferences.language) {
-                            ForEach(CatalogLanguage.allCases, id: \.self) { language in
-                                Text(language.rawValue).tag(language)
-                            }
+                            LanguageOptions()
                         }
                         .disabled(cleaned.isEmpty && preferences.useApple)
                         Toggle("Identify videos when added", isOn: $preferences.automatic)

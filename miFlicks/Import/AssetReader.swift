@@ -22,18 +22,25 @@ enum AssetReader {
             // Plain QuickTime text tracks can carry chapter markers.
             if type == .text && !["Timed Text", "WebVTT"].contains(codec) { continue }
             let subtitle = type != .video && type != .audio
+            let fields = (try? await track.load(.commonMetadata)) ?? []
+            let name = await title(in: fields)
             if type == .video {
                 let dimensions = format.map { CMVideoFormatDescriptionGetDimensions($0) }
                 let fps = (try? await track.load(.nominalFrameRate)) ?? 0
+                var header: [UInt8] = []
+                if codec == "H.264", let format,
+                   let atoms = CMFormatDescriptionGetExtension(format,
+                       extensionKey: kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms) as? [String: Any],
+                   let configuration = atoms["avcC"] as? Data {
+                    header = Array(configuration.prefix(4))
+                }
                 file.video(codec: codec, width: Int(dimensions?.width ?? 0),
-                           height: Int(dimensions?.height ?? 0), rate: Double(fps))
+                           height: Int(dimensions?.height ?? 0), rate: Double(fps), name: name, avcHeader: header)
                 continue
             }
             let tag = try? await track.load(.extendedLanguageTag)
             let language = try? await track.load(.languageCode)
             let enabled = (try? await track.load(.isEnabled)) ?? true
-            let fields = (try? await track.load(.commonMetadata)) ?? []
-            let name = await title(in: fields)
             var channels = 0, sampleRate = 0.0
             if type == .audio, let format, let description = CMAudioFormatDescriptionGetStreamBasicDescription(format) {
                 channels = Int(description.pointee.mChannelsPerFrame)
@@ -63,21 +70,40 @@ enum AssetReader {
         let fields = (try? await asset.load(.commonMetadata)) ?? []
         for field in fields {
             guard let key = field.commonKey?.rawValue.lowercased(),
-                  ["title", "description", "copyright", "creationdate", "software", "type"].contains(key),
+                  let mapped = ["title": "title", "description": "description", "copyright": "copyright",
+                                "creationdate": "creation", "software": "encoder", "type": "genre",
+                                "artist": "Artist", "albumname": "Album", "creator": "Artist"][key],
                   let value = try? await field.load(.stringValue), !value.isEmpty else { continue }
-            let mapped = ["creationdate": "creation", "software": "encoder", "type": "genre"][key] ?? key
             file.tags[mapped] = String(value.prefix(4096))
         }
         // iTunes container tags not covered by the common key space.
         let metadata = (try? await asset.load(.metadata)) ?? []
+        let keys = [
+            "©nam": "title", "©cmt": "comment", "©gen": "genre", "©day": "date", "©too": "encoder",
+            "ldes": "description", "desc": "description", "©enc": "encodedby", "©alb": "Album",
+            "©grp": "Grouping", "©ART": "Artist", "aART": "Album Artist", "©wrt": "Composer",
+            "tvnn": "TV Network", "tvsh": "show", "tvsn": "season", "tves": "episode",
+            "soal": "Sort Album", "soaa": "Sort Album Artist", "soar": "Sort Artist",
+            "soco": "Sort Composer", "sonm": "Sort Name", "sosn": "Sort Show"
+        ]
         for field in metadata {
-            guard let identifier = field.identifier?.rawValue
-                    .replacingOccurrences(of: "%A9", with: "©", options: .caseInsensitive),
-                  let key = ["itsk/©cmt": "comment", "itsk/©gen": "genre", "itsk/©day": "date",
-                             "itsk/©too": "encoder", "itsk/ldes": "description",
-                             "itsk/desc": "description", "itsk/©enc": "encodedby"][identifier],
-                  let value = try? await field.load(.stringValue), !value.isEmpty else { continue }
-            file.tags[key] = String(value.prefix(4096))
+            guard let identifier = field.identifier?.rawValue, identifier.hasPrefix("itsk/") else { continue }
+            let atom = String(identifier.dropFirst(5)).replacingOccurrences(of: "%A9", with: "©", options: .caseInsensitive)
+            if atom == "trkn" || atom == "disk" {
+                let payload = try? await field.load(.dataValue)
+                if let data = payload {
+                    file.setIndex(Array(data.prefix(6)), prefix: atom == "trkn" ? "Track" : "Disc")
+                }
+                continue
+            }
+            guard let key = keys[atom] else { continue }
+            let text = try? await field.load(.stringValue)
+            if let value = text, !value.isEmpty {
+                file.tags[key] = String(value.prefix(4096))
+            } else if key == "season" || key == "episode" {
+                let number = try? await field.load(.numberValue)
+                file.tags[key] = number?.stringValue
+            }
         }
         return file
     }
@@ -93,7 +119,7 @@ enum AssetReader {
     private static func codecName(_ code: FourCharCode) -> String {
         let bytes = [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: code >> $0) }
         let name = String(decoding: bytes, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        return ["avc1": "H.264", "hvc1": "HEVC", "hev1": "HEVC", "mp4a": "AAC", "aac": "AAC",
+        return ["avc1": "H.264", "avc3": "H.264", "hvc1": "HEVC", "hev1": "HEVC", "mp4a": "AAC", "aac": "AAC",
                 "ac-3": "Dolby Digital", "ec-3": "Dolby Digital Plus", "tx3g": "Timed Text",
                 "wvtt": "WebVTT", "c608": "CEA-608", "c708": "CEA-708"][name] ?? name
     }

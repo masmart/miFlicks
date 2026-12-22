@@ -5,7 +5,7 @@ Native SwiftUI and AppKit video queue for macOS. Search movies, TV shows and ind
 ## Run
 
 1. Open `miFlicks.xcodeproj` in Xcode 16 or later on macOS 14 or later. Select **miFlicks → My Mac** and press **⌘R**.
-2. Drop a video into the queue or use **⌘O**. Open **Metadata** with **⌘2**. The Name and Show magnifiers search the US Apple catalog in English by default. You can try it without keys using **⇧⌘O** to load the F1 sample, then opening the Name magnifier.
+2. Drop a video into the queue or use **⌘O**. Open **Metadata** with **⌘2**. The Name and Show magnifiers use the configured providers. With no keys configured, the US Apple catalog is available in English. You can try it without keys using **⇧⌘O** to load the F1 sample, then opening the Name magnifier.
 3. For posters, cast, credits and additional languages, open **miFlicks → Settings…** with **⌘,** and paste your **API Read Access Token** from [TMDB API settings](https://www.themoviedb.org/settings/api). Use the long read token. The short v3 API key is a different credential.
 4. Choose your preferred language. Automatic lookup is on for fresh installations. Existing preferences are preserved. If upgrading, check **Identify videos when added** before importing. Click **Test Connection**, then **Save**.
 
@@ -22,7 +22,30 @@ MKV and WebM use a bounded, seek-based Swift reader for the first segment and de
 
 For a quick check, import either file in `Tests/Fixtures`. These two-second black clips contain silent audio tracks tagged English and Persian, a Persian subtitle, and chapters at 0 and 1.250 seconds. Their filenames exercise Dune (2021) lookup. The embedded title is “Local title” so offline and online results are easy to tell apart.
 
-### Providers
+## Inspector and queue
+
+- **Posters.** Imported items start with a portrait placeholder. A TMDB film prefers its poster, with a backdrop as fallback. An episode prefers its still. The queue fits either shape without cropping. If one TMDB result has a different localized title, automatic matching checks its alternative titles before accepting it.
+- **Presets.** Open **Settings** with **⌘1** and choose a per-item preset. Alongside Apple compatible, there are 13 resolution and quality variants and five legacy device presets. The three additional commands keep metadata-only, H.264 and HEVC previews available. The **Tracks** tab (**⌘4**) shows the source and planned output. H.264 outputs have independent profile and level controls. A different preset resets those overrides. Dimensions fit the original aspect ratio inside the preset and never upscale. Source H.264 profile and level come from the AVC configuration record when present. The controls only change the preview.
+- **Languages.** The Settings and lookup menus offer 41 languages with English and Persian first. The popover changes only that search. Provider coverage varies. Apple uses the US store.
+- **Sorting.** Expand this section in **Metadata** to edit album, artist, composer, studio, network, sort keys, disc and track fields, DVD numbers and absolute episode number. DVD order uses its alternate pair in the queue and in manual TheTVDB episode lookup. The regular season and episode remain available when switching it off. TMDB and Apple continue to use regular numbering. **Advanced → Genre ID** shows 28 movie genres by name and retains their numeric store IDs.
+- **Quit protection.** A nonempty queue triggers a warning on quit. **Don’t Quit** is the default. A completed progress preview does not save files or clear the warning.
+
+### Metadata menu
+
+Use **Metadata → …** to apply the following actions to one item. The original video, chapter edits, track changes and output settings stay intact.
+
+| Action | Behavior |
+| --- | --- |
+| Load Metadata from Filename | Replace editable metadata with the parsed filename and keep the detected resolution. |
+| Merge Metadata from Filename | Fill missing fields using the same parsed name. |
+| Load Metadata from File | Restore embedded tags captured at import, independent of filename and online results. |
+| Merge Metadata from File | Keep existing values and fill missing tags from the import snapshot. |
+| Execute Rules for Metadata Change | Fill missing sort keys, remove a leading English article from those keys, and infer year, composer, movie genre ID and episode disc/track numbering where available. |
+| Undo Last Metadata Change | Restore the previous snapshot after a load, merge, rule run, reset or manual match. |
+
+The file actions are disabled when no embedded data is available. Reimport to see changes made to the file by another program. The local TV app library actions are disabled. They are separate from online Apple catalog search.
+
+## Providers
 
 | Credentials | Movie search | TV and episode search |
 | --- | --- | --- |
@@ -38,7 +61,7 @@ The optional [TheTVDB v4 API](https://thetvdb.com/api-information) accepts a pro
 
 - **Automatic** uses the filename to extract a title, year and optional episode number. For example, `Dune.2021.1080p.mkv` searches for Dune with 2021 as a disambiguator. `Severance.S01E02.mkv` looks up the series and requests season 1, episode 2. A filename without an episode marker starts in Movie mode. An unambiguous matching title in the returned results is required for automatic changes. A year-qualified film can also match a title ending in “The Movie”.
 - **Manual** starts from the magnifier beside Name or Show. Switch between Movie and TV Show, edit the text and choose a language. Blue bars show local title similarity, separate from the audience rating. Press ↑ or ↓ and **Return**, or select a row and press **OK**. **Esc** closes without applying. Choose **More Results** at the bottom of a full page. Add a year to narrow the search.
-- **Episodes** use the Season Number and Episode Number fields, or an episode marker in the TV search text. Clear both fields to select a series alone. TheTVDB uses the series' default episode order. Season 0 is supported for specials.
+- **Episodes** use the Season Number and Episode Number fields, or an episode marker in the TV search text. Clear both fields to select a series alone. TheTVDB uses the series' default episode order unless **Sorting → Use DVD Order** is checked. Season 0 is supported for specials.
 - **Artwork** opens a three-column gallery of available stills, backdrops and posters for a selected online title. Click one to update the inspector and queue. Which images, translations, credits, ratings and descriptions appear depends on provider coverage.
 - **Offline demo** includes an F1 sample (**⇧⌘O**) and a TV sample (**+ → Add TV Sample**). The sample artwork is drawn from the supplied references and SF Symbols. Clear both credentials and disable Apple search to use only the demo.
 

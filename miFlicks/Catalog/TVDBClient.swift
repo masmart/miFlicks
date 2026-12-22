@@ -67,7 +67,8 @@ actor TVDBClient {
         return CatalogPage(hits: hits, hasMore: records.count == limit && page < 200)
     }
 
-    func details(_ hit: CatalogHit, language: CatalogLanguage, number: EpisodeNumber?) async throws -> Metadata {
+    func details(_ hit: CatalogHit, language: CatalogLanguage, number: EpisodeNumber?,
+                 dvdOrder: Bool = false) async throws -> Metadata {
         let path = "series/\(hit.key)"
         let series = try await get(Series.self, path: path + "/extended")
         guard series.id == hit.key else { throw CatalogError.badResponse }
@@ -85,7 +86,8 @@ actor TVDBClient {
         if let number {
             let params = ["season": String(number.season), "episodeNumber": String(number.episode), "page": "0"]
             let page: Episodes
-            do { page = try await get(Episodes.self, path: path + "/episodes/default", query: params) }
+            let order = dvdOrder ? "dvd" : "default"
+            do { page = try await get(Episodes.self, path: path + "/episodes/" + order, query: params) }
             catch CatalogError.noMatch { throw CatalogError.episodeNotFound(number) }
             guard let episode = page.episodes?.first(where: {
                 $0.seasonNumber == number.season && $0.number == number.episode
@@ -96,6 +98,9 @@ actor TVDBClient {
             if episode.nameTranslations?.contains(lang) == true || episode.overviewTranslations?.contains(lang) == true {
                 do { translation = try await get(Translation.self, path: "episodes/\(episode.id)/translations/\(lang)") }
                 catch CatalogError.noMatch { translation = nil }
+            }
+            if let absolute = episode.absoluteNumber, absolute > 0 {
+                info.sorting["Absolute Episode Number"] = String(absolute)
             }
             info.name = translation?.name?.nonempty ?? episode.name?.nonempty ?? hit.title
             info.synopsis = translation?.overview?.nonempty ?? episode.overview?.nonempty ?? info.synopsis
@@ -142,6 +147,7 @@ actor TVDBClient {
     private struct Episodes: Decodable { let episodes: [Episode]? }
     private struct Episode: Decodable {
         let id, seasonNumber, number: Int
+        let absoluteNumber: Int?
         let name, aired, image, overview: String?
         let nameTranslations, overviewTranslations: [String]?
     }

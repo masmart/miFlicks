@@ -69,7 +69,7 @@ struct InspectorSection<Content: View>: View {
                     .buttonStyle(.plain)
                     .accessibilityValue(expanded ? "Expanded" : "Collapsed")
                 } else {
-                    Text(title).padding(.leading, 21)
+                    Text(title).lineLimit(1).truncationMode(.tail).help(title).padding(.leading, 21)
                 }
                 Spacer(minLength: 0)
                 if let remove {
@@ -272,6 +272,18 @@ struct Readout: View {
         FormRow(label: label) {
             Text(value).lineLimit(1).truncationMode(.tail).help(value)
                 .accessibilityLabel(label + " " + value)
+        }
+    }
+}
+
+/// Prefer the two working languages in both the lookup and settings pickers.
+struct LanguageOptions: View {
+    var body: some View {
+        Text(CatalogLanguage.english.rawValue).tag(CatalogLanguage.english)
+        Text(CatalogLanguage.persian.rawValue).tag(CatalogLanguage.persian)
+        Divider()
+        ForEach(CatalogLanguage.allCases.filter { $0 != .english && $0 != .persian }, id: \.self) { option in
+            Text(option.rawValue).tag(option)
         }
     }
 }

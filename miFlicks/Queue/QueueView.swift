@@ -57,7 +57,7 @@ struct QueueView: View {
                         }
                     }
                     .padding(.horizontal, 15)
-                    .padding(.top, 37)
+                    .padding(.top, 15)
                     .padding(.bottom, 24)
                     .frame(minWidth: area.size.width, minHeight: area.size.height, alignment: .topLeading)
                     .background(Color(white: 0.137).onTapGesture { workspace.select(nil) })
@@ -132,26 +132,15 @@ private struct QueueTile: View {
     var body: some View {
         Button(action: select) {
             VStack(spacing: 0) {
-                ZStack {
-                    if item.loading || item.identifying {
-                        Color.black
-                            .frame(width: Layout.thumbnail.width, height: 100)
-                            .overlay(alignment: .topTrailing) {
-                                ProgressView().controlSize(.large).colorScheme(.dark)
-                                    .padding(.top, 10).padding(.trailing, 12)
-                            }
-                    } else {
-                        ArtworkView(artwork: item.metadata.artwork)
-                            .frame(width: Layout.thumbnail.width, height: Layout.thumbnail.height)
-                            .clipShape(RoundedRectangle(cornerRadius: 4))
-                    }
-                }
-                .frame(width: 246, height: 143)
-                .background(.white.opacity(selected ? 0.32 : hovered ? 0.12 : 0),
-                            in: RoundedRectangle(cornerRadius: 9))
-                Text(item.displayName)
+                cover
+                    .clipShape(RoundedRectangle(cornerRadius: 3))
+                    .padding(5)
+                    .background(.white.opacity(selected ? 0.32 : hovered ? 0.12 : 0),
+                                in: RoundedRectangle(cornerRadius: 9))
+                    .frame(width: 246, height: 187)
+                Text(item.queueTitle)
                     .font(.system(size: 11)).lineLimit(1).truncationMode(.middle)
-                    .frame(width: 236, height: 15).padding(.top, 26)
+                    .frame(width: 236, height: 15).padding(.top, 4)
                 Text(item.metadata.year)
                     .font(.system(size: 10)).frame(height: 13).padding(.top, 3)
             }
@@ -162,8 +151,50 @@ private struct QueueTile: View {
         .onHover { hovered = $0 }
         .allowsHitTesting(!item.loading)
         .help(item.original.sourceName)
-        .accessibilityLabel(item.displayName + " " + item.metadata.year)
+        .accessibilityLabel(item.queueTitle + " " + item.metadata.year)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    // Apply the highlight to the image's fitted bounds, not to the full grid cell.
+    @ViewBuilder private var cover: some View {
+        if item.loading && !item.original.isFile {
+            Color.black.frame(width: Layout.thumbnail.width, height: 100)
+                .overlay(alignment: .topTrailing) {
+                    ProgressView().controlSize(.large).colorScheme(.dark).padding(10)
+                }
+        } else if case let .remote(url) = item.metadata.artwork {
+            AsyncImage(url: url) { phase in
+                switch phase {
+                case .success(let image):
+                    image.resizable().interpolation(.high).scaledToFit()
+                case .empty:
+                    placeholder.overlay { ProgressView().controlSize(.small) }
+                default:
+                    placeholder.help("Couldn’t load the cover. Choose another image in Metadata.")
+                }
+            }
+            .id(url)
+        } else if item.metadata.artwork == .none {
+            placeholder.overlay(alignment: .topTrailing) {
+                if item.loading || item.identifying {
+                    ProgressView().controlSize(.small).padding(8)
+                }
+            }
+        } else {
+            ArtworkView(artwork: item.metadata.artwork)
+                .frame(width: Layout.thumbnail.width, height: Layout.thumbnail.height)
+        }
+    }
+
+    private var placeholder: some View {
+        Color(white: 0.57)
+            .frame(width: 118, height: 177)
+            .overlay {
+                Image(systemName: "film")
+                    .font(.system(size: 54, weight: .medium))
+                    .foregroundStyle(.black.opacity(0.26))
+                    .accessibilityHidden(true)
+            }
     }
 }
 

@@ -32,20 +32,14 @@ struct MetadataInspector: View {
                         }
                     }
                 }
-                InspectorSection("Sorting", expanded: false) {
-                    ForEach(["Sort Name", "Sort Show", "Sort Artist", "Sort Album", "Sort Composer"], id: \.self) { key in
-                        text(key, dictionary(\.sorting, key))
-                    }
-                }
+                InspectorSection("Sorting", expanded: false) { sorting }
                 InspectorSection("Advanced", expanded: true) { advanced }
             }
             InspectorFooter {
                 IconButton("arrow.clockwise", "Reset metadata") { resetPresented = true }
                     .confirmationDialog("Restore metadata for this video?", isPresented: $resetPresented) {
                         Button("Restore Original Metadata", role: .destructive) {
-                            item.lookupTask?.cancel()
-                            item.lookupMessage = nil
-                            item.metadata = item.original.metadata
+                            item.replaceMetadata(with: item.original.metadata)
                         }
                         Button("Cancel", role: .cancel) {}
                     }
@@ -60,7 +54,9 @@ struct MetadataInspector: View {
                         .buttonStyle(.link)
                 }
                 Spacer()
-                InspectorMenu {
+                InspectorMenu(label: "Metadata actions") {
+                    metadataActions
+                    Divider()
                     Button("Choose Artwork…") { galleryFromMenu = true }
                     Button("Remove Artwork") { item.metadata.artwork = .none }
                         .disabled(item.metadata.artwork == .none)
@@ -71,6 +67,26 @@ struct MetadataInspector: View {
                     artworkPicker
                 }
             }
+        }
+    }
+
+    @ViewBuilder private var metadataActions: some View {
+        Button("Load Metadata from Filename") { item.applyMetadata(from: .filename, mode: .load) }
+        Button("Merge Metadata from Filename") { item.applyMetadata(from: .filename, mode: .merge) }
+        Divider()
+        Group {
+            Button("Load Metadata from File") { item.applyMetadata(from: .file, mode: .load) }
+            Button("Merge Metadata from File") { item.applyMetadata(from: .file, mode: .merge) }
+        }
+        .disabled(item.embeddedMetadata == nil)
+        Divider()
+        // The local TV library is independent of the public Apple catalog.
+        Button("Load Metadata from TV app") {}.disabled(true)
+        Button("Merge Metadata from TV app") {}.disabled(true)
+        Divider()
+        Button("Execute Rules for Metadata Change") { item.executeMetadataRules() }
+        if item.previousMetadata != nil {
+            Button("Undo Last Metadata Change") { item.undoMetadataChange() }
         }
     }
 
@@ -140,11 +156,51 @@ struct MetadataInspector: View {
         multiline("Comment", $item.metadata.comment)
     }
 
+    @ViewBuilder private var sorting: some View {
+        ForEach(Metadata.sortText, id: \.self) { key in
+            text(key, dictionary(\.sorting, key))
+        }
+        numberFields(Metadata.sortNumbers)
+        row("") {
+            Check(label: "Use DVD Order", value: $item.metadata.useDVDOrder)
+                .help("Use DVD numbering in the queue and when looking up episodes with TheTVDB.")
+        }
+        numberFields(Metadata.dvdNumbers)
+    }
+
+    private func numberFields(_ keys: [String]) -> some View {
+        ForEach(keys, id: \.self) { key in
+            text(key, Binding(
+                get: { item.metadata.sorting[key] ?? "" },
+                set: { input in
+                    let digits = input.compactMap { $0.wholeNumberValue }.filter { (0...9).contains($0) }
+                    item.metadata.sorting[key] = digits.map { String($0) }.joined()
+                }
+            ))
+        }
+    }
+
+    private var genrePicker: some View {
+        let selection = dictionary(\.advanced, "Genre ID")
+        return row("Genre ID") {
+            Picker("Genre ID", selection: selection) {
+                Text("Unset").tag("")
+                if !selection.wrappedValue.isEmpty && !MovieGenre.all.contains(where: { $0.id == selection.wrappedValue }) {
+                    Text(selection.wrappedValue).tag(selection.wrappedValue)
+                }
+                Divider()
+                ForEach(MovieGenre.all) { genre in Text(genre.name).tag(genre.id) }
+            }
+            .labelsHidden().pickerStyle(.menu).controlSize(.small)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
     @ViewBuilder private var advanced: some View {
         ForEach(["Artist ID", "Composer ID", "Content ID", "Episode ID"], id: \.self) { key in
             text(key, dictionary(\.advanced, key))
         }
-        pick("Genre ID", dictionary(\.advanced, "Genre ID"), ["", "4401", "4402", "4403", "4404", "4405", "4406"])
+        genrePicker
         pick("Genre Type", dictionary(\.advanced, "Genre Type"), ["", "Movie", "TV Show", "Music"])
         text("iTunes Account", dictionary(\.advanced, "iTunes Account"))
         pick("iTunes Country", dictionary(\.advanced, "iTunes Country"), ["", "United States", "Canada", "United Kingdom", "France", "Germany", "Japan"])
@@ -205,8 +261,7 @@ struct MetadataInspector: View {
                 let query = isSeries ? (item.metadata.show.nonempty ?? item.metadata.name) : item.metadata.name
                 MetadataLookupPopover(query: query, showsOnly: isSeries,
                                       previous: item.metadata, catalog: catalog) { metadata in
-                    item.metadata = metadata
-                    item.lookupMessage = nil
+                    item.replaceMetadata(with: metadata)
                 }
                 .id(catalog.revision)
             }

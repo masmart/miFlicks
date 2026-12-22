@@ -157,8 +157,14 @@ final class MatroskaReader {
             let width = try integer(video, 0xB0) ?? 0
             let height = try integer(video, 0xBA) ?? 0
             let interval = try integer(fields, 0x23E383) ?? 0
+            var avcHeader: [UInt8] = []
+            if codec == "H.264", let data = fields.first(where: { $0.id == 0x63A2 })?.payload,
+               data.upperBound - data.lowerBound >= 4 {
+                avcHeader = try bytes(at: data.lowerBound, count: 4)
+            }
             file.video(codec: codec, width: Int(clamping: width), height: Int(clamping: height),
-                       rate: interval > 0 ? 1e9 / Double(interval) : 0)
+                       rate: interval > 0 ? 1e9 / Double(interval) : 0,
+                       name: try string(fields, 0x536E), avcHeader: avcHeader)
             return
         }
         guard file.tracks.count < 512 else { throw CocoaError(.fileReadCorruptFile) }
@@ -198,9 +204,21 @@ final class MatroskaReader {
             if let name = try string(pair, 0x45A3)?.lowercased(),
                let key = ["genre": "genre", "description": "description", "summary": "description",
                           "comment": "comment", "copyright": "copyright", "date_released": "date",
-                          "date": "date", "encoded_by": "encodedby", "encoder": "encoder"][name],
+                          "date": "date", "encoded_by": "encodedby", "encoder": "encoder",
+                          "title": "title", "album": "Album", "artist": "Artist", "album_artist": "Album Artist",
+                          "albumartist": "Album Artist", "composer": "Composer", "grouping": "Grouping",
+                          "production_studio": "Studio", "studio": "Studio", "network": "TV Network",
+                          "show": "show", "season_number": "season", "episode_number": "episode",
+                          "disc": "Disc Number", "track": "Track Number", "tracktotal": "Track Count",
+                          "disctotal": "Disc Count", "sort_title": "Sort Name", "sort_artist": "Sort Artist"][name],
                let value = try string(pair, 0x4487) {
-                file.tags[key] = value
+                if key == "Disc Number" || key == "Track Number" {
+                    let parts = value.split(separator: "/")
+                    if let first = parts.first { file.tags[key] = String(first) }
+                    if parts.count == 2 { file.tags[key == "Disc Number" ? "Disc Count" : "Track Count"] = String(parts[1]) }
+                } else {
+                    file.tags[key] = value
+                }
             }
         }
     }

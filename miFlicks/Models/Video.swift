@@ -19,7 +19,16 @@ enum InspectorTab: String, CaseIterable, Identifiable {
 }
 
 struct OutputOptions {
-    var preset = "Apple compatible"
+    var preset: VideoPreset = .apple {
+        didSet {
+            if preset != oldValue {
+                h264Profile = nil
+                h264Level = nil
+            }
+        }
+    }
+    var h264Profile: String?
+    var h264Level: String?
     var destination = "miFlicks Folder"
     var filename: String
     var deleteSource = false
@@ -61,6 +70,7 @@ struct Metadata: Equatable {
     var comment = ""
     var people: [PeopleField: [String]] = [:]
     var sorting: [String: String] = [:]
+    var useDVDOrder = false
     var advanced: [String: String] = [:]
 
     enum Artwork: Identifiable, Hashable {
@@ -151,6 +161,7 @@ struct VideoDraft {
     var chapterTimes: [String] = []
     var duration = "—"
     var stream = "—"
+    var video: VideoStream?
     var sampleTracks: Bool = false
     var isFile = false
 
@@ -193,7 +204,8 @@ struct VideoDraft {
                 "01:20:14.268", "01:28:51.243", "01:41:04.809", "01:49:14.339",
                 "01:59:51.768", "02:08:19.514", "02:18:47.650", "02:27:56.030"
             ],
-            duration: "02:35:18.309", stream: "HEVC (Main 10), 02:35:18.309, 44 Mbps", sampleTracks: true
+            duration: "02:35:18.309", stream: "HEVC (Main 10), 02:35:18.309, 44 Mbps",
+            video: VideoStream(codec: "HEVC", width: 3840, height: 2160), sampleTracks: true
         )
     }
 
@@ -208,7 +220,8 @@ struct VideoDraft {
         info.synopsis = "An observatory crew follows an unexpected signal across the night sky."
         return VideoDraft(sourceName: "The.Night.Shift.S01E02.mp4", metadata: info,
                           chapterTimes: ["00:00:00.000", "00:01:52.100", "00:17:22.480"],
-                          duration: "00:41:12.000", stream: "H.264, 00:41:12.000, 8 Mbps")
+                          duration: "00:41:12.000", stream: "H.264, 00:41:12.000, 8 Mbps",
+                          video: VideoStream(codec: "H.264", width: 1920, height: 1080))
     }
 }
 
@@ -216,8 +229,11 @@ struct VideoDraft {
 final class QueueItem: Identifiable {
     let id = UUID()
     private(set) var original: VideoDraft
+    let filenameMetadata: Metadata
     private(set) var originalChapters: [Chapter]
     private(set) var fileWarning: String?
+    private(set) var embeddedMetadata: Metadata?
+    private(set) var previousMetadata: Metadata?
     var identifying = false
     var loading: Bool
     var lookupMessage: String?
@@ -231,6 +247,7 @@ final class QueueItem: Identifiable {
 
     init(_ draft: VideoDraft, loading: Bool = false) {
         original = draft
+        filenameMetadata = VideoDraft.placeholder(for: draft.sourceName).metadata
         self.loading = loading
         metadata = draft.metadata
         let stem = (draft.sourceName as NSString).deletingPathExtension
@@ -255,7 +272,9 @@ final class QueueItem: Identifiable {
     func install(_ file: FileInspection) {
         original.duration = file.duration
         original.stream = file.stream
+        original.video = file.videoStream
         original.chapterTimes = file.chapters.map(\.time)
+        embeddedMetadata = file.embeddedMetadata
         file.apply(to: &original.metadata)
         metadata = original.metadata
         tracks = file.tracks
@@ -264,9 +283,33 @@ final class QueueItem: Identifiable {
         fileWarning = file.warning
     }
 
+    func replaceMetadata(with updated: Metadata) {
+        lookupTask?.cancel()
+        lookupMessage = nil
+        guard updated != metadata else { return }
+        previousMetadata = metadata
+        metadata = updated
+    }
+
+    func undoMetadataChange() {
+        guard let previousMetadata else { return }
+        metadata = previousMetadata
+        self.previousMetadata = nil
+    }
+
+    var queueTitle: String {
+        if original.isFile && metadata.source == nil && metadata.artwork == .none,
+           loading || identifying || (metadata.name == filenameMetadata.name && metadata.year.isEmpty &&
+                                      metadata.kind == "Movie" && previousMetadata == nil) {
+            let stem = (original.sourceName as NSString).deletingPathExtension
+            return stem.replacingOccurrences(of: ".", with: " ").replacingOccurrences(of: "_", with: " ")
+        }
+        return displayName
+    }
+
     var displayName: String {
         if metadata.kind == "TV Show", let show = metadata.show.nonempty,
-           let part = EpisodeNumber(season: metadata.season, episode: metadata.episode) {
+           let part = metadata.episodeNumber {
             let title = metadata.name == show || metadata.name.isEmpty ? "" : " · " + metadata.name
             return show + " · " + part.label + title
         }

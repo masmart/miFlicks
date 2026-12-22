@@ -44,7 +44,11 @@ struct MetadataLookupPopover: View {
 
     private var number: EpisodeNumber? {
         guard kind == .series else { return nil }
-        return MediaTitle(queryText).number ?? EpisodeNumber(season: previous.season, episode: previous.episode)
+        let hint = MediaTitle(queryText).number
+        if catalog.provider(for: kind) == .tvdb && previous.useDVDOrder {
+            return hint ?? previous.episodeNumber
+        }
+        return hint ?? EpisodeNumber(season: previous.season, episode: previous.episode)
     }
 
     private var selected: CatalogHit? {
@@ -64,9 +68,7 @@ struct MetadataLookupPopover: View {
                     Text("English · US").foregroundStyle(.secondary).frame(width: 110)
                 } else {
                     Picker("Language", selection: $language) {
-                        ForEach(CatalogLanguage.allCases, id: \.self) { option in
-                            Text(option.rawValue).tag(option)
-                        }
+                        LanguageOptions()
                     }
                     .labelsHidden().pickerStyle(.menu).frame(width: 128)
                 }
@@ -91,7 +93,10 @@ struct MetadataLookupPopover: View {
                 }
                 .labelsHidden().pickerStyle(.segmented).frame(width: 146)
                 .disabled(submitted != nil)
-                if let number { Text(number.label).font(.caption).monospacedDigit() }
+                if let number {
+                    let prefix = previous.useDVDOrder && catalog.provider(for: kind) == .tvdb ? "DVD " : ""
+                    Text(prefix + number.label).font(.caption).monospacedDigit()
+                }
                 Spacer(minLength: 0)
                 if catalog.isDemo {
                     SettingsLink { Text("Demo · Connect…").font(.caption) }.buttonStyle(.link)
@@ -244,7 +249,8 @@ struct MetadataLookupPopover: View {
         do {
             let appleSeasonOnly = hit.source == .apple && previous.episode.isEmpty
             if kind == .series && number == nil && !appleSeasonOnly &&
-                (!previous.season.isEmpty || !previous.episode.isEmpty) {
+                (!previous.season.isEmpty || !previous.episode.isEmpty ||
+                 (hit.source == .tvdb && previous.useDVDOrder && previous.hasDVDFields)) {
                 throw CatalogError.invalidNumber
             }
             let metadata = try await catalog.resolve(hit, language: language, number: number, previous: previous)

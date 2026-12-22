@@ -4,12 +4,18 @@ import UniformTypeIdentifiers
 
 @main
 struct MiFlicksApp: App {
+    @NSApplicationDelegateAdaptor(QueueApplicationDelegate.self) private var appDelegate
+    @Environment(\.openWindow) private var openWindow
     @State private var workspace = Workspace.atLaunch()
 
     var body: some Scene {
         Window("miFlicks", id: "queue") {
             WorkspaceView(workspace: workspace)
                 .preferredColorScheme(.light)
+                .onAppear {
+                    appDelegate.workspace = workspace
+                    appDelegate.reopenQueue = { [openWindow] in openWindow(id: "queue") }
+                }
                 .environment(\.catalog, workspace.connection.catalog)
                 .task {
                     if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
@@ -63,6 +69,40 @@ struct MiFlicksApp: App {
         Settings {
             MetadataSettings(connection: workspace.connection)
         }
+    }
+}
+
+@MainActor
+final class QueueApplicationDelegate: NSObject, NSApplicationDelegate {
+    weak var workspace: Workspace?
+    var reopenQueue: (() -> Void)?
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard workspace?.hasUnsavedVideos == true else { return .terminateNow }
+        let alert = NSAlert()
+        alert.messageText = "miFlicks has unsaved videos."
+        alert.informativeText = "All unsaved changes will be lost.\nDo you still want to quit?"
+        alert.alertStyle = .warning
+        let keep = alert.addButton(withTitle: "Don't Quit")
+        let quit = alert.addButton(withTitle: "Quit")
+        keep.keyEquivalent = "\r"
+        quit.keyEquivalent = ""
+        if let window = sender.mainWindow, window.isVisible, window.attachedSheet == nil {
+            alert.beginSheetModal(for: window) { response in
+                sender.reply(toApplicationShouldTerminate: response == .alertSecondButtonReturn)
+            }
+            return .terminateLater
+        }
+        if alert.runModal() == .alertSecondButtonReturn { return .terminateNow }
+
+        // Closing the last window may trigger termination after it has left the screen.
+        // Recreate that scene against the same workspace if the user declines.
+        if !sender.windows.contains(where: { $0.canBecomeMain && ($0.isVisible || $0.isMiniaturized) }) {
+            DispatchQueue.main.async { [weak self] in self?.reopenQueue?() }
+        }
+        return .terminateCancel
     }
 }
 

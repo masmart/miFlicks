@@ -77,37 +77,52 @@ enum MetadataSource: String {
 typealias CatalogLanguage = MetadataLookup.Language
 
 extension MetadataLookup.Language {
-    var locale: String {
-        switch self {
-        case .english: return "en-US"
-        case .persian: return "fa-IR"
-        case .chinese: return "zh-CN"
-        case .french: return "fr-FR"
-        case .japanese: return "ja-JP"
-        case .hebrew: return "he-IL"
-        case .german: return "de-DE"
-        case .spanish: return "es-ES"
-        case .arabic: return "ar-SA"
-        case .italian: return "it-IT"
-        case .turkish: return "tr-TR"
-        case .korean: return "ko-KR"
-        }
-    }
+    var locale: String { codes.locale }
+    var threeLetterCode: String { codes.iso3 }
 
-    var threeLetterCode: String {
+    private var codes: (locale: String, iso3: String) {
         switch self {
-        case .english: return "eng"
-        case .persian: return "fas"
-        case .chinese: return "zho"
-        case .french: return "fra"
-        case .japanese: return "jpn"
-        case .hebrew: return "heb"
-        case .german: return "deu"
-        case .spanish: return "spa"
-        case .arabic: return "ara"
-        case .italian: return "ita"
-        case .turkish: return "tur"
-        case .korean: return "kor"
+        case .english: return ("en-US", "eng")
+        case .persian: return ("fa-IR", "fas")
+        case .arabic: return ("ar-SA", "ara")
+        case .bangla: return ("bn-BD", "ben")
+        case .basque: return ("eu-ES", "eus")
+        case .bulgarian: return ("bg-BG", "bul")
+        case .catalan: return ("ca-ES", "cat")
+        case .chamorro: return ("ch-GU", "cha")
+        case .chinese: return ("zh-CN", "zho")
+        case .czech: return ("cs-CZ", "ces")
+        case .danish: return ("da-DK", "dan")
+        case .dutch: return ("nl-NL", "nld")
+        case .finnish: return ("fi-FI", "fin")
+        case .french: return ("fr-FR", "fra")
+        case .georgian: return ("ka-GE", "kat")
+        case .german: return ("de-DE", "deu")
+        case .greek: return ("el-GR", "ell")
+        case .hebrew: return ("he-IL", "heb")
+        case .hindi: return ("hi-IN", "hin")
+        case .hungarian: return ("hu-HU", "hun")
+        case .indonesian: return ("id-ID", "ind")
+        case .italian: return ("it-IT", "ita")
+        case .japanese: return ("ja-JP", "jpn")
+        case .korean: return ("ko-KR", "kor")
+        case .norwegian: return ("no-NO", "nor")
+        case .norwegianBokmal: return ("nb-NO", "nob")
+        case .polish: return ("pl-PL", "pol")
+        case .portuguese: return ("pt-PT", "por")
+        case .romanian: return ("ro-RO", "ron")
+        case .russian: return ("ru-RU", "rus")
+        case .serbian: return ("sr-RS", "srp")
+        case .slovak: return ("sk-SK", "slk")
+        case .slovenian: return ("sl-SI", "slv")
+        case .spanish: return ("es-ES", "spa")
+        case .swedish: return ("sv-SE", "swe")
+        case .tamil: return ("ta-IN", "tam")
+        case .thai: return ("th-TH", "tha")
+        case .turkish: return ("tr-TR", "tur")
+        case .ukrainian: return ("uk-UA", "ukr")
+        case .urdu: return ("ur-PK", "urd")
+        case .vietnamese: return ("vi-VN", "vie")
         }
     }
 }
@@ -168,6 +183,8 @@ extension String {
     var comparisonTitle: String {
         folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],
                 locale: Locale(identifier: "en_US_POSIX"))
+            .replacingOccurrences(of: "ي", with: "ی")
+            .replacingOccurrences(of: "ك", with: "ک")
             .components(separatedBy: CharacterSet.alphanumerics.inverted)
             .filter { !$0.isEmpty }.joined(separator: " ")
     }

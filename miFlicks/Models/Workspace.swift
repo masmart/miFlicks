@@ -17,6 +17,8 @@ final class Workspace {
     var progress: Double?
 
     var selected: QueueItem? { items.first { $0.id == selection } }
+    // There is no save/export step in the preview. Even a finished preview is unsaved.
+    var hasUnsavedVideos: Bool { !items.isEmpty }
     var isPreviewing: Bool { progress != nil }
     var canStart: Bool { !items.isEmpty && !items.contains { $0.loading || $0.identifying } }
     var canRemove: Bool { selection != nil && !isPreviewing }

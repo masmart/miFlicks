@@ -21,9 +21,23 @@ struct TracksInspector: View {
                         Text(item.fileWarning ?? "No embedded audio or subtitles found.")
                             .foregroundStyle(.secondary).font(.caption).padding(.leading, 20)
                     }
-                    InspectorSection("Video Track") {
+                    InspectorSection(item.original.video?.name ?? "Video Track") {
                         Readout(label: "Input", value: item.original.stream)
-                        Readout(label: "Output", value: item.original.stream)
+                        Readout(label: "Output", value: item.plannedStream)
+                        if let video = item.original.video, item.showsAVCOptions {
+                            FormRow(label: "H.264 Profile") {
+                                Choice(label: "H.264 Profile", value: Binding(
+                                    get: { item.output.profile },
+                                    set: { item.output.h264Profile = $0 }
+                                ), options: OutputOptions.profiles)
+                            }
+                            FormRow(label: "H.264 Level") {
+                                Choice(label: "H.264 Level", value: Binding(
+                                    get: { item.output.level(for: video) },
+                                    set: { item.output.h264Level = $0 }
+                                ), options: OutputOptions.levels)
+                            }
+                        }
                     }
                     ForEach($item.tracks) { $track in
                         let id = track.id
@@ -90,10 +104,7 @@ private struct TrackSection: View {
     let siblings: [Track]
     let remove: () -> Void
 
-    static let languages = [
-        "English", "Persian", "Arabic", "Chinese", "Danish", "Dutch", "French", "German",
-        "Italian", "Japanese", "Korean", "Portuguese", "Russian", "Spanish", "Turkish", "Unknown"
-    ]
+    static let languages = CatalogLanguage.allCases.map(\.rawValue) + ["Unknown"]
 
     private var linkTitle: String {
         switch track.kind {
