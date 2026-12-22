@@ -1,0 +1,446 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A1F11C550000000000000069 /* MiFlicksApp.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C550000000000000068 /* MiFlicksApp.swift */; };
+		A1F11C55000000000000006B /* WorkspacePreviews.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C55000000000000006A /* WorkspacePreviews.swift */; };
+		A1F11C55000000000000006D /* WorkspaceView.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C55000000000000006C /* WorkspaceView.swift */; };
+		A1F11C550000000000000070 /* ChaptersInspector.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C55000000000000006F /* ChaptersInspector.swift */; };
+		A1F11C550000000000000072 /* Controls.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C550000000000000071 /* Controls.swift */; };
+		A1F11C550000000000000074 /* MetadataInspector.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C550000000000000073 /* MetadataInspector.swift */; };
+		A1F11C550000000000000076 /* SettingsInspector.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C550000000000000075 /* SettingsInspector.swift */; };
+		A1F11C550000000000000078 /* TracksInspector.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C550000000000000077 /* TracksInspector.swift */; };
+		A1F11C55000000000000007B /* Video.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C55000000000000007A /* Video.swift */; };
+		A1F11C55000000000000007D /* Workspace.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C55000000000000007C /* Workspace.swift */; };
+		A1F11C550000000000000080 /* QueueView.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C55000000000000007F /* QueueView.swift */; };
+		A1F11C550000000000000083 /* F1.jpg in Resources */ = { isa = PBXBuildFile; fileRef = A1F11C550000000000000082 /* F1.jpg */; };
+		A1F11C550000000000000086 /* WindowTests.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C550000000000000085 /* WindowTests.swift */; };
+		A1F11C550000000000000088 /* WorkspaceTests.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C550000000000000087 /* WorkspaceTests.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		A1F11C55000000000000008F /* App proxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A1F11C550000000000000065 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A1F11C550000000000000066 /* miFlicks */;
+			remoteInfo = miFlicks;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		A1F11C550000000000000068 /* MiFlicksApp.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MiFlicksApp.swift; sourceTree = "<group>"; };
+		A1F11C55000000000000006A /* WorkspacePreviews.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspacePreviews.swift; sourceTree = "<group>"; };
+		A1F11C55000000000000006C /* WorkspaceView.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceView.swift; sourceTree = "<group>"; };
+		A1F11C55000000000000006F /* ChaptersInspector.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChaptersInspector.swift; sourceTree = "<group>"; };
+		A1F11C550000000000000071 /* Controls.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Controls.swift; sourceTree = "<group>"; };
+		A1F11C550000000000000073 /* MetadataInspector.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetadataInspector.swift; sourceTree = "<group>"; };
+		A1F11C550000000000000075 /* SettingsInspector.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsInspector.swift; sourceTree = "<group>"; };
+		A1F11C550000000000000077 /* TracksInspector.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TracksInspector.swift; sourceTree = "<group>"; };
+		A1F11C55000000000000007A /* Video.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Video.swift; sourceTree = "<group>"; };
+		A1F11C55000000000000007C /* Workspace.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Workspace.swift; sourceTree = "<group>"; };
+		A1F11C55000000000000007F /* QueueView.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QueueView.swift; sourceTree = "<group>"; };
+		A1F11C550000000000000082 /* F1.jpg */ = { isa = PBXFileReference; lastKnownFileType = image.jpeg; path = F1.jpg; sourceTree = "<group>"; };
+		A1F11C550000000000000085 /* WindowTests.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowTests.swift; sourceTree = "<group>"; };
+		A1F11C550000000000000087 /* WorkspaceTests.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceTests.swift; sourceTree = "<group>"; };
+		A1F11C550000000000000089 /* miFlicks.app */ = { isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = miFlicks.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1F11C55000000000000008A /* miFlicksTests.xctest */ = { isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = miFlicksTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A1F11C55000000000000009B /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1F11C55000000000000009E /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		A1F11C55000000000000006E /* Application */ = {
+			isa = PBXGroup;
+			children = (
+				A1F11C550000000000000068 /* MiFlicksApp.swift */,
+				A1F11C55000000000000006A /* WorkspacePreviews.swift */,
+				A1F11C55000000000000006C /* WorkspaceView.swift */,
+			);
+			path = Application;
+			sourceTree = "<group>";
+		};
+		A1F11C550000000000000079 /* Inspector */ = {
+			isa = PBXGroup;
+			children = (
+				A1F11C55000000000000006F /* ChaptersInspector.swift */,
+				A1F11C550000000000000071 /* Controls.swift */,
+				A1F11C550000000000000073 /* MetadataInspector.swift */,
+				A1F11C550000000000000075 /* SettingsInspector.swift */,
+				A1F11C550000000000000077 /* TracksInspector.swift */,
+			);
+			path = Inspector;
+			sourceTree = "<group>";
+		};
+		A1F11C55000000000000007E /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				A1F11C55000000000000007A /* Video.swift */,
+				A1F11C55000000000000007C /* Workspace.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		A1F11C550000000000000081 /* Queue */ = {
+			isa = PBXGroup;
+			children = (
+				A1F11C55000000000000007F /* QueueView.swift */,
+			);
+			path = Queue;
+			sourceTree = "<group>";
+		};
+		A1F11C550000000000000084 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				A1F11C550000000000000082 /* F1.jpg */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		A1F11C55000000000000008B /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A1F11C550000000000000089 /* miFlicks.app */,
+				A1F11C55000000000000008A /* miFlicksTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		A1F11C55000000000000008C /* miFlicks */ = {
+			isa = PBXGroup;
+			children = (
+				A1F11C55000000000000006E /* Application */,
+				A1F11C550000000000000079 /* Inspector */,
+				A1F11C55000000000000007E /* Models */,
+				A1F11C550000000000000081 /* Queue */,
+				A1F11C550000000000000084 /* Resources */,
+			);
+			path = miFlicks;
+			sourceTree = "<group>";
+		};
+		A1F11C55000000000000008D /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				A1F11C550000000000000085 /* WindowTests.swift */,
+				A1F11C550000000000000087 /* WorkspaceTests.swift */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		A1F11C55000000000000008E /* Root */ = {
+			isa = PBXGroup;
+			children = (
+				A1F11C55000000000000008C /* miFlicks */,
+				A1F11C55000000000000008D /* Tests */,
+				A1F11C55000000000000008B /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A1F11C550000000000000066 /* miFlicks */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1F11C550000000000000096 /* Build configuration list for miFlicks app */;
+			buildPhases = (
+				A1F11C55000000000000009A /* Sources */,
+				A1F11C55000000000000009B /* Frameworks */,
+				A1F11C55000000000000009C /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = miFlicks;
+			productName = miFlicks;
+			productReference = A1F11C550000000000000089 /* miFlicks.app */;
+			productType = "com.apple.product-type.application";
+		};
+		A1F11C550000000000000067 /* miFlicksTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1F11C550000000000000099 /* Build configuration list for miFlicks tests */;
+			buildPhases = (
+				A1F11C55000000000000009D /* Sources */,
+				A1F11C55000000000000009E /* Frameworks */,
+				A1F11C55000000000000009F /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A1F11C550000000000000090 /* App dependency */,
+			);
+			name = miFlicksTests;
+			productName = miFlicksTests;
+			productReference = A1F11C55000000000000008A /* miFlicksTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A1F11C550000000000000065 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastSwiftUpdateCheck = 1530;
+				LastUpgradeCheck = 1530;
+				TargetAttributes = {
+					A1F11C550000000000000066 /* miFlicks */ = {
+						CreatedOnToolsVersion = 15.3;
+					};
+					A1F11C550000000000000067 /* miFlicksTests */ = {
+						CreatedOnToolsVersion = 15.3;
+						TestTargetID = A1F11C550000000000000066 /* miFlicks */;
+					};
+				};
+			};
+			buildConfigurationList = A1F11C550000000000000093 /* Build configuration list for miFlicks project */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = A1F11C55000000000000008E /* Root */;
+			productRefGroup = A1F11C55000000000000008B /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A1F11C550000000000000066 /* miFlicks */,
+				A1F11C550000000000000067 /* miFlicksTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A1F11C55000000000000009C /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1F11C550000000000000083 /* F1.jpg in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1F11C55000000000000009F /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A1F11C55000000000000009A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1F11C550000000000000069 /* MiFlicksApp.swift in Sources */,
+				A1F11C55000000000000006B /* WorkspacePreviews.swift in Sources */,
+				A1F11C55000000000000006D /* WorkspaceView.swift in Sources */,
+				A1F11C550000000000000070 /* ChaptersInspector.swift in Sources */,
+				A1F11C550000000000000072 /* Controls.swift in Sources */,
+				A1F11C550000000000000074 /* MetadataInspector.swift in Sources */,
+				A1F11C550000000000000076 /* SettingsInspector.swift in Sources */,
+				A1F11C550000000000000078 /* TracksInspector.swift in Sources */,
+				A1F11C55000000000000007B /* Video.swift in Sources */,
+				A1F11C55000000000000007D /* Workspace.swift in Sources */,
+				A1F11C550000000000000080 /* QueueView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1F11C55000000000000009D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1F11C550000000000000086 /* WindowTests.swift in Sources */,
+				A1F11C550000000000000088 /* WorkspaceTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A1F11C550000000000000090 /* App dependency */ = {
+			isa = PBXTargetDependency;
+			target = A1F11C550000000000000066 /* miFlicks */;
+			targetProxy = A1F11C55000000000000008F /* App proxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		A1F11C550000000000000091 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.0;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		A1F11C550000000000000092 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.0;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+			};
+			name = Release;
+		};
+		A1F11C550000000000000094 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_IDENTITY = "-";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				MARKETING_VERSION = 0.1.0;
+				CURRENT_PROJECT_VERSION = 1;
+				PRODUCT_BUNDLE_IDENTIFIER = app.miflicks.desktop;
+				ENABLE_PREVIEWS = YES;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.video";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				COMBINE_HIDPI_IMAGES = YES;
+			};
+			name = Debug;
+		};
+		A1F11C550000000000000095 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_IDENTITY = "-";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				MARKETING_VERSION = 0.1.0;
+				CURRENT_PROJECT_VERSION = 1;
+				PRODUCT_BUNDLE_IDENTIFIER = app.miflicks.desktop;
+				ENABLE_PREVIEWS = YES;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.video";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				COMBINE_HIDPI_IMAGES = YES;
+			};
+			name = Release;
+		};
+		A1F11C550000000000000097 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_IDENTITY = "-";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				MARKETING_VERSION = 0.1.0;
+				CURRENT_PROJECT_VERSION = 1;
+				PRODUCT_BUNDLE_IDENTIFIER = app.miflicks.desktop.tests;
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/miFlicks.app/Contents/MacOS/miFlicks";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+			};
+			name = Debug;
+		};
+		A1F11C550000000000000098 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_IDENTITY = "-";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				MARKETING_VERSION = 0.1.0;
+				CURRENT_PROJECT_VERSION = 1;
+				PRODUCT_BUNDLE_IDENTIFIER = app.miflicks.desktop.tests;
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/miFlicks.app/Contents/MacOS/miFlicks";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A1F11C550000000000000093 /* Build configuration list for miFlicks project */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1F11C550000000000000091 /* Debug */,
+				A1F11C550000000000000092 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1F11C550000000000000096 /* Build configuration list for miFlicks app */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1F11C550000000000000094 /* Debug */,
+				A1F11C550000000000000095 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1F11C550000000000000099 /* Build configuration list for miFlicks tests */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1F11C550000000000000097 /* Debug */,
+				A1F11C550000000000000098 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = A1F11C550000000000000065 /* Project object */;
+}

@@ -1,0 +1,102 @@
+import XCTest
+@testable import miFlicks
+
+final class WorkspaceTests: XCTestCase {
+    func testEmptyQueueAndLoading() {
+        let model = Workspace()
+        XCTAssertEqual(model.inspector, .metadata)
+        XCTAssertTrue(model.inspectorVisible)
+        XCTAssertNil(model.selected)
+        XCTAssertFalse(model.canStart)
+        let batch = model.insert([.film], loading: true)
+        XCTAssertNil(model.selected)
+        XCTAssertFalse(model.canStart)
+        model.finishLoading(batch)
+        XCTAssertEqual(model.selected?.displayName, "F1")
+        XCTAssertTrue(model.canStart)
+    }
+
+    func testEarlierBatchDoesNotStealSelection() {
+        let model = Workspace()
+        let first = model.insert([.film], loading: true)
+        let second = model.insert([.episode], loading: true)
+        model.finishLoading(second)
+        model.finishLoading(first)
+        XCTAssertEqual(model.selection, second.first)
+    }
+
+    func testFinishingAfterClearDoesNotRestoreRemovedVideos() {
+        let model = Workspace()
+        let batch = model.insert([.film], loading: true)
+        model.clear()
+        model.finishLoading(batch)
+        XCTAssertNil(model.selection)
+        XCTAssertFalse(model.canStart)
+        XCTAssertTrue(model.items.isEmpty)
+    }
+
+    func testEditsStayWithEachQueueItem() throws {
+        let model = Workspace()
+        let ids = model.insert([.film, .film])
+        let first = try XCTUnwrap(model.selected)
+        first.output.filename = "alternate.m4v"
+        first.metadata.name = "Alternate title"
+        first.chapters[0].title = "Opening"
+        first.tracks[0].enabled = false
+        model.step(by: 1)
+        let second = try XCTUnwrap(model.selected)
+        XCTAssertEqual(second.id, ids[1])
+        XCTAssertEqual(second.metadata.name, "F1")
+        XCTAssertEqual(second.output.filename, "F1.m4v")
+        XCTAssertEqual(second.chapters[0].title, "Chapter 01")
+        XCTAssertTrue(second.tracks[0].enabled)
+        model.removeSelection()
+        XCTAssertEqual(model.selected?.metadata.name, "Alternate title")
+        XCTAssertEqual(model.selected?.chapters.first?.title, "Opening")
+    }
+
+    func testInputsUseOnlyNamesAndHaveNoSampleTracks() {
+        let video = QueueItem(.placeholder(for: "my.video.mkv"))
+        XCTAssertEqual(video.displayName, "my.video")
+        XCTAssertEqual(video.output.filename, "my.video.m4v")
+        XCTAssertTrue(video.tracks.isEmpty)
+        XCTAssertTrue(video.chapters.isEmpty)
+        XCTAssertFalse(video.output.deleteSource)
+    }
+
+    func testDeletingTrackClearsLinkedTracks() throws {
+        let video = QueueItem(.film)
+        let stereo = try XCTUnwrap(video.tracks.first { $0.kind == .stereo })
+        let surround = try XCTUnwrap(video.tracks.first { $0.kind == .surround })
+        XCTAssertEqual(surround.linkedTrack, stereo.id)
+        video.removeTrack(id: stereo.id)
+        XCTAssertFalse(video.tracks.contains { $0.linkedTrack == stereo.id })
+    }
+
+    func testPreviewLocksQueueUntilStopped() {
+        let model = Workspace.atLaunch(arguments: ["--sample", "--tab", "tracks"])
+        XCTAssertEqual(model.inspector, .tracks)
+        model.togglePreview()
+        XCTAssertTrue(model.isPreviewing)
+        model.removeSelection()
+        model.clear()
+        XCTAssertEqual(model.items.count, 1)
+        XCTAssertTrue(model.insert([.episode]).isEmpty)
+        model.togglePreview()
+        model.removeSelection()
+        XCTAssertTrue(model.items.isEmpty)
+    }
+
+    func testExplicitSelectionCancelsPendingFocus() {
+        let model = Workspace()
+        let first = model.insert([.film])
+        let loading = model.insert([.episode], loading: true)
+        model.select(first.first)
+        model.finishLoading(loading)
+        XCTAssertEqual(model.selection, first.first)
+        model.inspectorVisible = false
+        model.show(.chapters)
+        XCTAssertTrue(model.inspectorVisible)
+        XCTAssertEqual(model.inspector, .chapters)
+    }
+}
