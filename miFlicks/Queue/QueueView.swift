@@ -78,7 +78,7 @@ struct QueueView: View {
         .dropDestination(for: URL.self) { urls, _ in
             workspace.accept(urls)
         } isTargeted: { hovering in
-            isTargeted = hovering && !workspace.isPreviewing
+            isTargeted = hovering && !workspace.isEncoding
         }
     }
 
@@ -95,28 +95,42 @@ struct QueueView: View {
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             .frame(width: 40)
             .accessibilityLabel("Add to queue").help("Add videos or a sample")
-            .disabled(workspace.isPreviewing)
+            .disabled(workspace.isEncoding)
             IconButton("minus", "Remove from queue") { workspace.removeSelection() }
                 .disabled(!workspace.canRemove)
             Spacer(minLength: 8)
-            if let progress = workspace.progress {
-                Text("Preview").font(.caption).foregroundStyle(.secondary)
-                ProgressView(value: progress, total: 1)
-                    .frame(maxWidth: 180).padding(.horizontal, 10)
-                    .accessibilityLabel("Preview progress")
+            if workspace.isEncoding {
+                HStack(spacing: 7) {
+                    Text(workspace.stopping ? "Stopping…" : "M4V · \(workspace.position)/\(workspace.batchCount)")
+                        .font(.caption).monospacedDigit().lineLimit(1)
+                    if let progress = workspace.progress {
+                        ProgressView(value: progress, total: 1)
+                            .frame(minWidth: 26, maxWidth: 145)
+                            .accessibilityLabel("Encoding progress")
+                        Text(progress, format: .percent.precision(.fractionLength(0)))
+                            .font(.caption).monospacedDigit().frame(minWidth: 30)
+                    } else {
+                        ProgressView().controlSize(.small)
+                    }
+                }
+                .foregroundStyle(.secondary)
+                .padding(.trailing, 8)
                 Spacer(minLength: 0)
+            } else if !workspace.items.isEmpty && workspace.items.allSatisfy({ $0.sourceURL == nil }) {
+                Text("Add a video to encode").font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(1).padding(.trailing, 10)
             }
-            Button { workspace.togglePreview() } label: {
-                Text(workspace.isPreviewing ? "Stop" : "Start")
+            Button { workspace.toggleEncoding() } label: {
+                Text(workspace.isEncoding ? "Stop" : "Start")
                     .font(.system(size: 13))
                     .frame(width: 100, height: 24)
                     .background(.black.opacity(0.075), in: RoundedRectangle(cornerRadius: 6))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(!workspace.canStart)
-            .opacity(workspace.canStart ? 1 : 0.53)
-            .help("Preview the queue animation. No files are changed.")
+            .disabled(!workspace.canToggle)
+            .opacity(workspace.canToggle ? 1 : 0.53)
+            .help(workspace.isEncoding ? "Stop encoding and remove the unfinished output" : "Encode pending videos as M4V")
         }
         .padding(.leading, 8).padding(.trailing, 12)
         .frame(height: Layout.footer)
@@ -130,6 +144,13 @@ private struct QueueTile: View {
     @State private var hovered = false
 
     var body: some View {
+        VStack(spacing: 5) {
+            tile
+            exportStatus
+        }
+    }
+
+    private var tile: some View {
         Button(action: select) {
             VStack(spacing: 0) {
                 cover
@@ -153,6 +174,40 @@ private struct QueueTile: View {
         .help(item.original.sourceName)
         .accessibilityLabel(item.queueTitle + " " + item.metadata.year)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    @ViewBuilder private var exportStatus: some View {
+        Group {
+            switch item.exportState {
+            case .pending:
+                EmptyView()
+            case .encoding:
+                Label("Encoding M4V…", systemImage: "waveform")
+            case .cancelled:
+                Label("Stopped", systemImage: "stop.circle")
+            case .failed(let reason):
+                Label("Failed · " + reason, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange).help(reason)
+                    .contextMenu {
+                        Button("Copy Error") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(reason, forType: .string)
+                        }
+                    }
+            case .completed(let result):
+                Button {
+                    NSWorkspace.shared.activateFileViewerSelecting([result.url])
+                } label: {
+                    Label(result.url.lastPathComponent,
+                          systemImage: result.warnings.isEmpty ? "checkmark.circle.fill" : "exclamationmark.circle")
+                }
+                .buttonStyle(.plain)
+                .help((["Show in Finder", result.url.path] + result.warnings).joined(separator: "\n"))
+                .accessibilityHint("Show in Finder")
+            }
+        }
+        .lineLimit(1).truncationMode(.middle).font(.caption)
+        .foregroundStyle(.white.opacity(0.85)).frame(maxWidth: 232)
     }
 
     // Apply the highlight to the image's fitted bounds, not to the full grid cell.
@@ -323,7 +378,7 @@ private struct QueuePopover: View {
                 }
                 .disabled(workspace.items.isEmpty)
             }
-            .disabled(workspace.isPreviewing)
+            .disabled(workspace.isEncoding)
         }
         .padding(14).frame(width: 270)
     }

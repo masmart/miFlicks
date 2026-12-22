@@ -45,6 +45,12 @@
 		A1F11C550000000000000088 /* WorkspaceTests.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C550000000000000087 /* WorkspaceTests.swift */; };
 		A1F11C5500000000000000C5 /* Dune.2021.720p.mkv in Resources */ = { isa = PBXBuildFile; fileRef = A1F11C5500000000000000CB /* Dune.2021.720p.mkv */; };
 		A1F11C5500000000000000C6 /* Dune.2021.720p.mp4 in Resources */ = { isa = PBXBuildFile; fileRef = A1F11C5500000000000000CC /* Dune.2021.720p.mp4 */; };
+		FFED5658401DF7E462BB883B /* EncoderProcess.swift in Sources */ = { isa = PBXBuildFile; fileRef = 72C1120A44D0C180975BA036 /* EncoderProcess.swift */; };
+		2764B88071C3A59CAFE2D705 /* EncodingPlan.swift in Sources */ = { isa = PBXBuildFile; fileRef = 1602347FE76748496E47D935 /* EncodingPlan.swift */; };
+		324C40C362C83374DF85A865 /* EncodingQueue.swift in Sources */ = { isa = PBXBuildFile; fileRef = 372E6AC50563660AE84A8780 /* EncodingQueue.swift */; };
+		8678FC7A0305D505AC17F05F /* M4VEncoder.swift in Sources */ = { isa = PBXBuildFile; fileRef = 1F7305C1CCDD1C47C5CA4A2F /* M4VEncoder.swift */; };
+		6EB6B244ABB85000BE7C9FA3 /* M4VFile.swift in Sources */ = { isa = PBXBuildFile; fileRef = D51E2DFD5B041E0DFEA0B7F1 /* M4VFile.swift */; };
+		C006294234770E6BCE5AF3D7 /* EncodingTests.swift in Sources */ = { isa = PBXBuildFile; fileRef = E1BDDC72166598915A2EDAB9 /* EncodingTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -99,6 +105,12 @@
 		A1F11C5500000000000000CC /* Dune.2021.720p.mp4 */ = { isa = PBXFileReference; lastKnownFileType = file; path = Dune.2021.720p.mp4; sourceTree = "<group>"; };
 		A1F11C550000000000000089 /* miFlicks.app */ = { isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = miFlicks.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A1F11C55000000000000008A /* miFlicksTests.xctest */ = { isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = miFlicksTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		72C1120A44D0C180975BA036 /* EncoderProcess.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EncoderProcess.swift; sourceTree = "<group>"; };
+		1602347FE76748496E47D935 /* EncodingPlan.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EncodingPlan.swift; sourceTree = "<group>"; };
+		372E6AC50563660AE84A8780 /* EncodingQueue.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EncodingQueue.swift; sourceTree = "<group>"; };
+		1F7305C1CCDD1C47C5CA4A2F /* M4VEncoder.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = M4VEncoder.swift; sourceTree = "<group>"; };
+		D51E2DFD5B041E0DFEA0B7F1 /* M4VFile.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = M4VFile.swift; sourceTree = "<group>"; };
+		E1BDDC72166598915A2EDAB9 /* EncodingTests.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EncodingTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -222,6 +234,7 @@
 			children = (
 				A1F11C55000000000000006E /* Application */,
 				A1F11C5500000000000000C0 /* Catalog */,
+				58214161970174E0BAE6BCA9 /* Encoding */,
 				A1F11C5500000000000000CD /* Import */,
 				A1F11C550000000000000079 /* Inspector */,
 				A1F11C55000000000000007E /* Models */,
@@ -235,6 +248,7 @@
 			isa = PBXGroup;
 			children = (
 				A1F11C5500000000000000BF /* CatalogTests.swift */,
+				E1BDDC72166598915A2EDAB9 /* EncodingTests.swift */,
 				A1F11C5500000000000000CA /* ImportTests.swift */,
 				A1F11C5500000000000000AD /* LookupTests.swift */,
 				A1F11C550000000000000085 /* WindowTests.swift */,
@@ -254,6 +268,18 @@
 			);
 			sourceTree = "<group>";
 		};
+		58214161970174E0BAE6BCA9 /* Encoding */ = {
+			isa = PBXGroup;
+			children = (
+				72C1120A44D0C180975BA036 /* EncoderProcess.swift */,
+				1602347FE76748496E47D935 /* EncodingPlan.swift */,
+				372E6AC50563660AE84A8780 /* EncodingQueue.swift */,
+				1F7305C1CCDD1C47C5CA4A2F /* M4VEncoder.swift */,
+				D51E2DFD5B041E0DFEA0B7F1 /* M4VFile.swift */,
+			);
+			path = Encoding;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -264,6 +290,7 @@
 				A1F11C55000000000000009A /* Sources */,
 				A1F11C55000000000000009B /* Frameworks */,
 				A1F11C55000000000000009C /* Resources */,
+				08A800548583414BC1C24797 /* Embed M4V encoder */,
 			);
 			buildRules = (
 			);
@@ -355,6 +382,26 @@
 		};
 /* End PBXResourcesBuildPhase section */
 
+/* Begin PBXShellScriptBuildPhase section */
+		08A800548583414BC1C24797 /* Embed M4V encoder */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = ();
+			inputPaths = (
+				"$(SRCROOT)/Tools/embed-encoder.py",
+				"$(SRCROOT)/Tools/Encoder.entitlements",
+			);
+			name = "Embed M4V encoder";
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Helpers",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "/usr/bin/python3 -B \"$SCRIPT_INPUT_FILE_0\"";
+		};
+/* End PBXShellScriptBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
 		A1F11C55000000000000009A /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
@@ -370,6 +417,11 @@
 				A1F11C5500000000000000B2 /* MediaTitle.swift in Sources */,
 				A1F11C5500000000000000B3 /* TMDBClient.swift in Sources */,
 				A1F11C5500000000000000B4 /* TVDBClient.swift in Sources */,
+				FFED5658401DF7E462BB883B /* EncoderProcess.swift in Sources */,
+				2764B88071C3A59CAFE2D705 /* EncodingPlan.swift in Sources */,
+				324C40C362C83374DF85A865 /* EncodingQueue.swift in Sources */,
+				8678FC7A0305D505AC17F05F /* M4VEncoder.swift in Sources */,
+				6EB6B244ABB85000BE7C9FA3 /* M4VFile.swift in Sources */,
 				A1F11C5500000000000000C1 /* AssetReader.swift in Sources */,
 				A1F11C5500000000000000C2 /* FileInspection.swift in Sources */,
 				A1F11C5500000000000000C3 /* MatroskaReader.swift in Sources */,
@@ -393,6 +445,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A1F11C5500000000000000B6 /* CatalogTests.swift in Sources */,
+				C006294234770E6BCE5AF3D7 /* EncodingTests.swift in Sources */,
 				A1F11C5500000000000000C4 /* ImportTests.swift in Sources */,
 				A1F11C5500000000000000A6 /* LookupTests.swift in Sources */,
 				A1F11C550000000000000086 /* WindowTests.swift in Sources */,
@@ -459,6 +512,8 @@
 				CURRENT_PROJECT_VERSION = 1;
 				PRODUCT_BUNDLE_IDENTIFIER = app.miflicks.desktop;
 				ENABLE_PREVIEWS = YES;
+				// The embed phase discovers its library inputs and outputs via otool.
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.video";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -467,7 +522,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
-				ENABLE_USER_SELECTED_FILES = readonly;
+				ENABLE_USER_SELECTED_FILES = readwrite;
 				COMBINE_HIDPI_IMAGES = YES;
 			};
 			name = Debug;
@@ -483,6 +538,8 @@
 				CURRENT_PROJECT_VERSION = 1;
 				PRODUCT_BUNDLE_IDENTIFIER = app.miflicks.desktop;
 				ENABLE_PREVIEWS = YES;
+				// The embed phase discovers its library inputs and outputs via otool.
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.video";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -491,7 +548,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
-				ENABLE_USER_SELECTED_FILES = readonly;
+				ENABLE_USER_SELECTED_FILES = readwrite;
 				COMBINE_HIDPI_IMAGES = YES;
 			};
 			name = Release;

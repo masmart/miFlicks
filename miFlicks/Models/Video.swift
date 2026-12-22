@@ -18,7 +18,7 @@ enum InspectorTab: String, CaseIterable, Identifiable {
     }
 }
 
-struct OutputOptions {
+struct OutputOptions: Equatable {
     var preset: VideoPreset = .apple {
         didSet {
             if preset != oldValue {
@@ -30,6 +30,7 @@ struct OutputOptions {
     var h264Profile: String?
     var h264Level: String?
     var destination = "miFlicks Folder"
+    var customFolder: URL?
     var filename: String
     var deleteSource = false
     var sendToTV = false
@@ -110,7 +111,7 @@ struct Metadata: Equatable {
     }
 }
 
-struct Chapter: Identifiable {
+struct Chapter: Identifiable, Equatable {
     let id = UUID()
     var time: String
     var title: String
@@ -122,7 +123,7 @@ struct Chapter: Identifiable {
     }
 }
 
-struct Track: Identifiable {
+struct Track: Identifiable, Equatable {
     enum Kind: String, CaseIterable, Identifiable {
         case stereo = "Stereo Audio"
         case surround = "Surround Audio"
@@ -140,6 +141,8 @@ struct Track: Identifiable {
     var linkedTrack: UUID?
     var forced = "No"
     var sourceLabel: String?
+    // Ordinal in the source audio or subtitle streams, independent of queue edits.
+    var sourceIndex: Int?
 
     static func example(_ kind: Kind) -> Track {
         switch kind {
@@ -165,7 +168,7 @@ struct VideoDraft {
     var sampleTracks: Bool = false
     var isFile = false
 
-    // The URL is held only by the import operation. Lookups use the basename.
+    // The local URL stays on QueueItem. Catalog lookups receive only this draft.
     static func placeholder(for filename: String) -> VideoDraft {
         let basename = (filename as NSString).lastPathComponent
         let parsed = MediaTitle.filename(basename)
@@ -228,6 +231,8 @@ struct VideoDraft {
 @Observable
 final class QueueItem: Identifiable {
     let id = UUID()
+    var sourceURL: URL?
+    var exportState: ExportState = .pending
     private(set) var original: VideoDraft
     let filenameMetadata: Metadata
     private(set) var originalChapters: [Chapter]
@@ -238,12 +243,16 @@ final class QueueItem: Identifiable {
     var loading: Bool
     var lookupMessage: String?
     @ObservationIgnored var lookupTask: Task<Void, Never>?
-    var output: OutputOptions
-    var metadata: Metadata
-    var chapters: [Chapter]
-    var tracks: [Track] = []
-    var fastStart = false
-    var largeFile = true
+    var output: OutputOptions { didSet { if output != oldValue { invalidateExport() } } }
+    var metadata: Metadata { didSet { if metadata != oldValue { invalidateExport() } } }
+    var chapters: [Chapter] { didSet { if chapters != oldValue { invalidateExport() } } }
+    var tracks: [Track] = [] { didSet { if tracks != oldValue { invalidateExport() } } }
+    var fastStart = false { didSet { if fastStart != oldValue { invalidateExport() } } }
+    var largeFile = true { didSet { if largeFile != oldValue { invalidateExport() } } }
+
+    private func invalidateExport() {
+        if exportState != .pending { exportState = .pending }
+    }
 
     init(_ draft: VideoDraft, loading: Bool = false) {
         original = draft
@@ -251,7 +260,7 @@ final class QueueItem: Identifiable {
         self.loading = loading
         metadata = draft.metadata
         let stem = (draft.sourceName as NSString).deletingPathExtension
-        output = OutputOptions(filename: stem + ".m4v")
+        output = OutputOptions(filename: M4VFile.name(stem + ".m4v"))
         let initialChapters = Chapter.numbered(draft.chapterTimes)
         originalChapters = initialChapters
         chapters = initialChapters

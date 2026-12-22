@@ -15,6 +15,13 @@ final class WindowTests: XCTestCase {
             model.show(tab)
             checkLayout(model, tab.rawValue)
         }
+        model.currentID = try XCTUnwrap(model.selected).id
+        model.position = 1
+        model.batchCount = 2
+        model.progress = 0.5
+        checkLayout(model, "Encoding")
+        model.stopping = true
+        checkLayout(model, "Stopping")
         model.inspectorVisible = false
         checkLayout(model, "Queue only")
     }

@@ -23,8 +23,14 @@ struct WorkspaceView: View {
                     InspectorToolbar(workspace: workspace)
                         .opacity(windowState == .inactive ? 0.55 : 1)
                     if let item = workspace.selected {
-                        InspectorContent(item: item, tab: workspace.inspector)
-                            .id(item.id)
+                        // Size the inspector to the viewport. The full height of its
+                        // tracks and chapters must not push Start / Stop off screen.
+                        GeometryReader { viewport in
+                            InspectorContent(item: item, tab: workspace.inspector)
+                                .id(item.id)
+                                .frame(width: viewport.size.width, height: viewport.size.height)
+                                .disabled(workspace.isEncoding)
+                        }
                     } else {
                         Text("No Video selected")
                             .font(.system(size: 13))
@@ -41,15 +47,13 @@ struct WorkspaceView: View {
         .frame(minWidth: 660, minHeight: 420)
         .ignoresSafeArea()
         .animation(.easeInOut(duration: 0.18), value: workspace.inspectorVisible)
-        .task(id: workspace.isPreviewing) {
-            guard workspace.isPreviewing else { return }
-            // One short UI animation. Cancelling never performs any file operations.
-            for tick in 1...100 {
-                do { try await Task.sleep(for: .milliseconds(60)) } catch { return }
-                guard workspace.isPreviewing, !Task.isCancelled else { return }
-                workspace.progress = Double(tick) / 100
-            }
-            workspace.progress = nil
+        .alert("M4V Export", isPresented: Binding(
+            get: { workspace.encodingMessage != nil },
+            set: { if !$0 { workspace.encodingMessage = nil } }
+        )) {
+            Button("OK") { workspace.encodingMessage = nil }
+        } message: {
+            Text(workspace.encodingMessage ?? "")
         }
     }
 }

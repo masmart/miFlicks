@@ -1,0 +1,201 @@
+import Foundation
+
+/// A snapshot for one run. Only the local encoder receives the source URL.
+struct EncodingPlan {
+    let source: URL
+    let output: OutputOptions
+    let video: VideoStream?
+    let durationMS: Int?
+    let metadata: Metadata
+    let chapters: [Chapter]
+    let tracks: [Track]
+    let inspectionFailed: Bool
+    let fastStart: Bool
+    let largeFile: Bool
+
+    init?(_ item: QueueItem) {
+        guard let source = item.sourceURL, source.isFileURL else { return nil }
+        self.source = source
+        output = item.output
+        video = item.original.video
+        durationMS = Self.milliseconds(item.original.duration)
+        metadata = item.metadata
+        chapters = item.chapters
+        tracks = item.tracks
+        inspectionFailed = item.fileWarning != nil
+        fastStart = item.fastStart
+        largeFile = item.largeFile
+    }
+
+    var hasBitmapSubtitles: Bool {
+        tracks.contains { $0.enabled && $0.kind == .subtitle && $0.encoding == "Bitmap" }
+    }
+
+    // Keep the input seekable via stdin. The helper doesn't need a path or a sandbox
+    // grant for the source, and can't follow network or local playlist references.
+    func arguments(tags: URL, cover: URL?, target: URL) throws -> [String] {
+        guard target.pathExtension == "m4v" else { throw ExportFailure("Expected an .m4v destination.") }
+        var args = ["-hide_banner", "-nostdin", "-loglevel", "error", "-nostats", "-n",
+                    "-xerror", "-progress", "pipe:1", "-protocol_whitelist", "fd", "-i", "fd:",
+                    "-f", "ffmetadata", "-protocol_whitelist", "file", "-i", tags.path]
+        if let cover {
+            args += ["-f", "image2", "-pattern_type", "none", "-protocol_whitelist", "file", "-i", cover.path]
+        }
+        args += ["-map", "0:V:0", "-map_metadata", "1",
+                 "-map_chapters", chapters.isEmpty ? (inspectionFailed ? "0" : "-1") : "1"]
+        args += try videoOptions()
+        args += try trackOptions()
+        if cover != nil {
+            args += ["-map", "2:v:0", "-c:v:1", "copy", "-disposition:v:1", "attached_pic"]
+        }
+        if fastStart { args += ["-movflags", "+faststart"] }
+        // The raw "m4v" muxer is an elementary stream. Use the ISO media muxer
+        // with Apple's four-byte video brand, including its trailing space.
+        return args + ["-f", "mp4", "-brand", "M4V ", target.path]
+    }
+
+    private func videoOptions() throws -> [String] {
+        let preset = output.preset
+        let codec = preset.codec(for: video ?? VideoStream(codec: "Unknown"))
+        let hevc = codec == "HEVC"
+        var args = ["-tag:v:0", hevc ? "hvc1" : "avc1"]
+        if preset == .metadata {
+            guard codec == "H.264" || hevc else {
+                throw ExportFailure("Update Metadata needs H.264 or HEVC video. Use Apple compatible to convert this source.")
+            }
+            return args + ["-c:v:0", "copy"]
+        }
+
+        let hq = preset.rawValue.contains(" HQ")
+        args += ["-c:v:0", hevc ? "libx265" : "libx264",
+                 "-pix_fmt:v:0", "yuv420p", "-preset:v:0", hq ? "slow" : "medium",
+                 "-crf:v:0", hevc ? (hq ? "20" : "24") : (hq ? "17" : "20")]
+        if hevc {
+            args += ["-x265-params:v:0", "log-level=error"]
+        } else {
+            args += ["-profile:v:0", output.profile.lowercased()]
+            if let video, video.width > 0, video.height > 0 {
+                args += ["-level:v:0", output.level(for: video)]
+            }
+        }
+        // Evaluate against decoded dimensions after FFmpeg applies display rotation.
+        // Never upscale and use even dimensions for 4:2:0, including odd-sized inputs.
+        let ratio: String
+        if let height = preset.heightLimit {
+            let width = height == 480 ? 854 : height * 16 / 9
+            ratio = "min(1,min(\(width)/max(iw,ih),\(height)/min(iw,ih)))"
+        } else {
+            ratio = "1"
+        }
+        let filter = "scale=w='max(2,round(iw*\(ratio)/2)*2)':h='max(2,round(ih*\(ratio)/2)*2)'"
+        return args + ["-filter:v:0", filter]
+    }
+
+    private func trackOptions() throws -> [String] {
+        if inspectionFailed {
+            // AVFoundation may not know this container. Do not silently drop all audio.
+            return ["-map", "0:a?", "-c:a", "aac", "-b:a", "256k"]
+        }
+        var audio = 0, subtitles = 0
+        var args: [String] = []
+        for track in tracks where track.enabled {
+            let subtitle = track.kind == .subtitle
+            if subtitle && track.encoding == "Bitmap" { continue }
+            guard let input = track.sourceIndex else {
+                throw ExportFailure("A sample track has no source. Remove it before encoding.")
+            }
+            let type = subtitle ? "s" : "a"
+            let index = subtitle ? subtitles : audio
+            let spec = "\(type):\(index)"
+            args += ["-map", "0:\(type):\(input)"]
+            if let language = CatalogLanguage(rawValue: track.language) {
+                args += ["-metadata:s:\(spec)", "language=" + language.threeLetterCode]
+            } else if track.language == "Unknown" {
+                args += ["-metadata:s:\(spec)", "language=und"]
+            }
+            if let label = track.sourceLabel {
+                args += ["-metadata:s:\(spec)", "handler_name=" + label]
+            }
+            if subtitle {
+                args += ["-c:\(spec)", "mov_text", "-disposition:\(spec)", track.forced == "Yes" ? "forced" : "0"]
+                subtitles += 1
+            } else {
+                if output.preset == .metadata {
+                    guard ["AAC", "Dolby Digital", "Dolby Digital Plus"].contains(String(track.input.prefix { $0 != "," })) else {
+                        throw ExportFailure("This audio cannot be copied to M4V. Choose Apple compatible or disable that track.")
+                    }
+                    args += ["-c:\(spec)", "copy"]
+                } else {
+                    args += ["-c:\(spec)", "aac", "-b:\(spec)", track.kind == .surround ? "384k" : "160k"]
+                }
+                args += ["-disposition:\(spec)", audio == 0 ? "default" : "0"]
+                audio += 1
+            }
+        }
+        return args
+    }
+
+    static func milliseconds(_ timestamp: String) -> Int? {
+        let parts = timestamp.split(separator: ":", omittingEmptySubsequences: false)
+        guard parts.count == 3, let h = Int(parts[0]), (0...300_000).contains(h),
+              let m = Int(parts[1]), (0...59).contains(m), let seconds = Double(parts[2]),
+              (0..<60).contains(seconds), seconds.isFinite else { return nil }
+        return (h * 3600 + m * 60) * 1000 + Int((seconds * 1000).rounded())
+    }
+
+    func metadataDocument() throws -> String {
+        let info = metadata
+        var fields = [
+            "title": info.name, "date": info.releaseDate.nonempty ?? info.year,
+            "genre": info.genre, "comment": info.comment, "description": info.tagline.nonempty ?? info.synopsis,
+            "synopsis": info.synopsis, "copyright": info.advanced["Copyright"] ?? "",
+            "media_type": info.kind == "TV Show" ? "10" : "9"
+        ]
+        if info.kind == "TV Show" {
+            fields["show"] = info.show
+            if let number = info.episodeNumber {
+                fields["season_number"] = String(number.season)
+                fields["episode_sort"] = String(number.episode)
+            }
+        }
+        for (key, tag) in ["Album": "album", "Artist": "artist", "Album Artist": "album_artist",
+                           "Composer": "composer", "Grouping": "grouping", "TV Network": "network",
+                           "Sort Album": "sort_album", "Sort Artist": "sort_artist", "Sort Name": "sort_name"] {
+            fields[tag] = info.sorting[key]
+        }
+        for key in ["Track", "Disc"] {
+            if let number = info.sorting[key + " Number"]?.nonempty {
+                fields[key.lowercased()] = number + (info.sorting[key + " Count"]?.nonempty.map { "/" + $0 } ?? "")
+            }
+        }
+        var lines = [";FFMETADATA1"]
+        for key in fields.keys.sorted() {
+            if let value = fields[key]?.nonempty { lines.append(key + "=" + Self.escaped(value)) }
+        }
+        let starts = try chapters.enumerated().map { index, chapter -> Int in
+            guard let time = Self.milliseconds(chapter.time) else {
+                throw ExportFailure("Chapter \(index + 1) needs a time in HH:MM:SS.mmm format.")
+            }
+            return time
+        }
+        for (index, chapter) in chapters.enumerated() {
+            let start = starts[index]
+            let end = index + 1 < starts.count ? starts[index + 1] : durationMS
+            guard let end, end > start else {
+                throw ExportFailure("Chapter times must increase and stay within the video duration.")
+            }
+            lines += ["[CHAPTER]", "TIMEBASE=1/1000", "START=\(start)", "END=\(end)",
+                      "title=" + Self.escaped(chapter.title)]
+        }
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    private static func escaped(_ value: String) -> String {
+        var result = ""
+        for character in value.replacingOccurrences(of: "\r\n", with: "\n") where character != "\0" {
+            if "\\=;#\n".contains(character) { result.append("\\") }
+            result.append(character == "\r" ? " " : character)
+        }
+        return result
+    }
+}

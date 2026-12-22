@@ -193,15 +193,13 @@ final class FeatureTests: XCTestCase {
         XCTAssertTrue(item.displayName.contains("S01E02"))
     }
 
-    func testUnsavedStateSurvivesPreviewAndDeselection() {
+    func testUnsavedStateSurvivesDeselection() {
         let workspace = Workspace()
         XCTAssertFalse(workspace.hasUnsavedVideos)
         workspace.insert([.film])
         workspace.select(nil)
         XCTAssertTrue(workspace.hasUnsavedVideos)
-        workspace.togglePreview()
-        workspace.togglePreview()
-        XCTAssertTrue(workspace.hasUnsavedVideos)
+        XCTAssertFalse(workspace.canStart)
         workspace.clear()
         XCTAssertFalse(workspace.hasUnsavedVideos)
     }

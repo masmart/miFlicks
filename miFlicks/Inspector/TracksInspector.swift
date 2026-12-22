@@ -41,7 +41,7 @@ struct TracksInspector: View {
                     }
                     ForEach($item.tracks) { $track in
                         let id = track.id
-                        TrackSection(track: $track, siblings: item.tracks) {
+                        TrackSection(track: $track, siblings: item.tracks, copyAudio: item.output.preset == .metadata) {
                             item.removeTrack(id: id)
                         }
                         .id(id)
@@ -54,16 +54,18 @@ struct TracksInspector: View {
                 }
             }
             InspectorFooter {
-                InspectorMenu(symbol: "plus", label: "Add track") {
+                InspectorMenu(symbol: "plus", label: "Add sample track") {
                     ForEach(Track.Kind.allCases) { kind in
                         Button(kind.rawValue) { item.tracks.append(.example(kind)) }
                     }
                 }
+                .disabled(item.original.isFile)
                 Spacer()
                 IconButton("magnifyingglass.circle.fill", "Find subtitle track") {
                     query = ""
                     searchPresented = true
                 }
+                .disabled(item.original.isFile)
                 .popover(isPresented: $searchPresented) { subtitlePicker }
             }
         }
@@ -102,6 +104,7 @@ struct TracksInspector: View {
 private struct TrackSection: View {
     @Binding var track: Track
     let siblings: [Track]
+    let copyAudio: Bool
     let remove: () -> Void
 
     static let languages = CatalogLanguage.allCases.map(\.rawValue) + ["Unknown"]
@@ -122,7 +125,14 @@ private struct TrackSection: View {
     var body: some View {
         InspectorSection(track.sourceLabel ?? track.kind.rawValue, remove: remove) {
             Readout(label: "Input", value: track.input)
-            if track.kind != .subtitle { Readout(label: "Output", value: track.output) }
+            if track.kind != .subtitle {
+                let audio = track.kind == .surround ? "AAC, 384 kbps" : "AAC, 160 kbps"
+                Readout(label: "Output", value: copyAudio ? track.input : audio)
+            } else if track.encoding == "Bitmap" {
+                Readout(label: "Output", value: "Skipped · bitmap subtitles")
+            } else {
+                Readout(label: "Output", value: "MPEG-4 Timed Text")
+            }
             FormRow(label: "") {
                 Check(label: "Enabled", value: $track.enabled)
             }

@@ -79,6 +79,7 @@ struct FileInspection {
                           language: Self.language(language), encoding: encoding, forced: forced ? "Yes" : "No")
         let fallback = channels == 1 ? "Mono Audio" : (channels == 0 ? "Audio Track" : kind.rawValue)
         track.sourceLabel = name?.nonempty ?? (subtitle ? "Subtitle Track" : fallback)
+        track.sourceIndex = tracks.filter { ($0.kind == .subtitle) == subtitle }.count
         tracks.append(track)
     }
 

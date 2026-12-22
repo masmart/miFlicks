@@ -30,12 +30,12 @@ struct MiFlicksApp: App {
             CommandGroup(replacing: .newItem) {
                 Button("Add Files…") { workspace.chooseFiles() }
                     .keyboardShortcut("o")
-                    .disabled(workspace.isPreviewing)
+                    .disabled(workspace.isEncoding)
                 Button("Add F1 Sample") { workspace.stage([.film]) }
                     .keyboardShortcut("o", modifiers: [.command, .shift])
-                    .disabled(workspace.isPreviewing)
+                    .disabled(workspace.isEncoding)
                 Button("Add TV Sample") { workspace.stage([.episode]) }
-                    .disabled(workspace.isPreviewing)
+                    .disabled(workspace.isEncoding)
             }
             CommandGroup(after: .toolbar) {
                 Button(workspace.inspectorVisible ? "Hide Inspector" : "Show Inspector") {
@@ -49,10 +49,10 @@ struct MiFlicksApp: App {
                 }
             }
             CommandMenu("Controls") {
-                Button(workspace.isPreviewing ? "Stop Preview" : "Start Preview") {
-                    workspace.togglePreview()
+                Button(workspace.isEncoding ? "Stop Encoding" : "Start Encoding") {
+                    workspace.toggleEncoding()
                 }
-                .disabled(!workspace.canStart)
+                .disabled(!workspace.canToggle)
                 .keyboardShortcut(.return)
                 Divider()
                 Button("Previous Video") { workspace.step(by: -1) }
@@ -63,7 +63,7 @@ struct MiFlicksApp: App {
                     .keyboardShortcut(.delete, modifiers: [.command])
                     .disabled(!workspace.canRemove)
                 Button("Clear Queue") { workspace.clear() }
-                    .disabled(workspace.items.isEmpty || workspace.isPreviewing)
+                    .disabled(workspace.items.isEmpty || workspace.isEncoding)
             }
         }
         Settings {
@@ -80,10 +80,12 @@ final class QueueApplicationDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard workspace?.hasUnsavedVideos == true else { return .terminateNow }
+        guard let workspace, workspace.isEncoding || workspace.hasUnsavedVideos else { return .terminateNow }
         let alert = NSAlert()
-        alert.messageText = "miFlicks has unsaved videos."
-        alert.informativeText = "All unsaved changes will be lost.\nDo you still want to quit?"
+        alert.messageText = workspace.isEncoding ? "Stop encoding and quit miFlicks?" : "miFlicks has unsaved videos."
+        alert.informativeText = workspace.isEncoding
+            ? "The current export will be cancelled. Finished M4V files and originals will stay on disk."
+            : "All unsaved changes will be lost.\nDo you still want to quit?"
         alert.alertStyle = .warning
         let keep = alert.addButton(withTitle: "Don't Quit")
         let quit = alert.addButton(withTitle: "Quit")
@@ -91,11 +93,25 @@ final class QueueApplicationDelegate: NSObject, NSApplicationDelegate {
         quit.keyEquivalent = ""
         if let window = sender.mainWindow, window.isVisible, window.attachedSheet == nil {
             alert.beginSheetModal(for: window) { response in
-                sender.reply(toApplicationShouldTerminate: response == .alertSecondButtonReturn)
+                guard response == .alertSecondButtonReturn else {
+                    sender.reply(toApplicationShouldTerminate: false)
+                    return
+                }
+                Task { @MainActor in
+                    await workspace.cancelAndWait()
+                    sender.reply(toApplicationShouldTerminate: true)
+                }
             }
             return .terminateLater
         }
-        if alert.runModal() == .alertSecondButtonReturn { return .terminateNow }
+        if alert.runModal() == .alertSecondButtonReturn {
+            guard workspace.isEncoding else { return .terminateNow }
+            Task { @MainActor in
+                await workspace.cancelAndWait()
+                sender.reply(toApplicationShouldTerminate: true)
+            }
+            return .terminateLater
+        }
 
         // Closing the last window may trigger termination after it has left the screen.
         // Recreate that scene against the same workspace if the user declines.
@@ -146,7 +162,7 @@ extension Workspace {
     @MainActor
     func accept(_ urls: [URL]) -> Bool {
         let videos = urls.filter { $0.isFileURL && Self.videoTypes.contains($0.pathExtension.lowercased()) }
-        guard !videos.isEmpty, !isPreviewing else { return false }
+        guard !videos.isEmpty, !isEncoding else { return false }
         stageInputs(videos.map { (VideoDraft.placeholder(for: $0.lastPathComponent), $0) })
         return true
     }
@@ -164,6 +180,7 @@ extension Workspace {
         var lanes = [Task<Void, Never>?](repeating: nil, count: 3)
         for (offset, item) in items.suffix(ids.count).enumerated() {
             let url = inputs[offset].url
+            item.sourceURL = url
             let lane = offset % lanes.count
             let prior = lanes[lane]
             let task = Task<Void, Never> { @MainActor [weak self, weak item] in
@@ -221,10 +238,5 @@ extension Workspace {
         } catch {
             return .failure(error)
         }
-    }
-
-    func togglePreview() {
-        guard canStart else { return }
-        progress = isPreviewing ? nil : 0
     }
 }

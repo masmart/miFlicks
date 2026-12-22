@@ -1,8 +1,10 @@
 # miFlicks
 
-Native SwiftUI and AppKit video queue for macOS. Search movies, TV shows and individual episodes, choose artwork and edit the result in memory.
+Native SwiftUI and AppKit video queue for macOS. Identify movies and episodes, edit tags and chapters, and export a new M4V for each video.
 
 ## Run
+
+For encoding, install FFmpeg 7 or later **before building**. On a Mac with Homebrew, run `brew install ffmpeg`. Rebuild after installing or upgrading it. The Xcode build embeds the local executable and its libraries. A build without FFmpeg can still import and edit videos.
 
 1. Open `miFlicks.xcodeproj` in Xcode 16 or later on macOS 14 or later. Select **miFlicks → My Mac** and press **⌘R**.
 2. Drop a video into the queue or use **⌘O**. Open **Metadata** with **⌘2**. The Name and Show magnifiers use the configured providers. With no keys configured, the US Apple catalog is available in English. You can try it without keys using **⇧⌘O** to load the F1 sample, then opening the Name magnifier.
@@ -18,17 +20,31 @@ Choosing videos with **⌘O** and dropping them from Finder use the same import 
 - **Chapters** reads the source timestamps and titles. Untitled chapters receive a number. Restore Original Chapters keeps the original labels. Empty files without chapter markers get no invented markers.
 - **Tracks** shows individual embedded audio and subtitle streams, their language tags, codec, channel count, sample rate and forced subtitle flags where exposed. A track language alone cannot distinguish a dub from commentary. Missing language tags appear as Unknown. External subtitles are outside this scan.
 
-MKV and WebM use a bounded, seek-based Swift reader for the first segment and default visible chapter edition. It skips media payloads. Unknown-sized clusters can hide later metadata. MP4, M4V, MOV and other supported files use AVFoundation. Coverage of older containers and unusual codecs depends on the system. An unsupported or damaged file can still be searched by name. No external tools are required.
+MKV and WebM use a bounded, seek-based Swift reader for the first segment and default visible chapter edition. It skips media payloads. Unknown-sized clusters can hide later metadata. MP4, M4V, MOV and other supported files use AVFoundation. Coverage of older containers and unusual codecs depends on the system. An unsupported or damaged file can still be searched by name. Import and catalog lookup work independently of the encoder.
 
 For a quick check, import either file in `Tests/Fixtures`. These two-second black clips contain silent audio tracks tagged English and Persian, a Persian subtitle, and chapters at 0 and 1.250 seconds. Their filenames exercise Dune (2021) lookup. The embedded title is “Local title” so offline and online results are easy to tell apart.
+
+## Encode to M4V
+
+1. Add real video files and wait for inspection and any automatic lookup to finish. The F1 and TV demo entries have no source video and are skipped.
+2. Choose a preset under **Settings** (⌘1). Edit the filename stem if desired. The **.m4v** suffix is fixed. **Destination → Choose Folder…** sets a folder for one item. The other choices open a folder confirmation when the batch starts, once per destination.
+3. Review **Metadata**, **Chapters** and **Tracks**. Click **Start** or press **⌘Return** to encode pending videos in order. Progress is based on encoded timestamps. An unknown duration shows a spinner. **Stop** cancels the current conversion and leaves later items pending.
+4. Click the completed filename under a poster to reveal the M4V in Finder. A failed video shows a reason, and the next video still runs. Start again to retry unfinished videos. Editing a completed entry marks it pending again.
+
+All presets create a separate Apple-branded M4V with H.264 or HEVC video. Existing files are kept, including a source with the same name. Collisions produce `Film (2).m4v`, `Film (3).m4v` and so on. The app checks the container brand and video track before publishing the finished file. Allow enough space on the startup disk for one temporary output and on the destination for each completed video.
+
+- **Apple compatible** encodes HEVC sources as HEVC and other sources as H.264. The HEVC presets use the hvc1 tag. HQ uses a slower, higher quality setting. **Update Metadata** copies compatible H.264/HEVC video and AAC/AC-3/E-AC-3 audio into a new M4V. Use **Apple compatible** for other codecs.
+- Enabled audio is encoded as AAC. Selected text subtitles become MPEG-4 Timed Text. Bitmap subtitles are skipped with a warning. Styling, sample-level forcing and track links do not transfer. If the local inspector cannot parse a container, the encoder tries its first video and all audio, and reports the limitation.
+- Output tags include title, genre, date, synopsis, show and episode numbers when present. Selected online JPEG/PNG artwork is embedded when available. A missing poster produces a warning. Chapter edits must use increasing times within the video. Some inspector-only fields, including cast lists and provider IDs, stay in the queue.
+- **Optimize for Web Streaming** moves the movie index to the front. Disabling **Large File Size Support** rejects outputs over the 32-bit file size limit. Source deletion and automatic TV library import are disabled.
 
 ## Inspector and queue
 
 - **Posters.** Imported items start with a portrait placeholder. A TMDB film prefers its poster, with a backdrop as fallback. An episode prefers its still. The queue fits either shape without cropping. If one TMDB result has a different localized title, automatic matching checks its alternative titles before accepting it.
-- **Presets.** Open **Settings** with **⌘1** and choose a per-item preset. Alongside Apple compatible, there are 13 resolution and quality variants and five legacy device presets. The three additional commands keep metadata-only, H.264 and HEVC previews available. The **Tracks** tab (**⌘4**) shows the source and planned output. H.264 outputs have independent profile and level controls. A different preset resets those overrides. Dimensions fit the original aspect ratio inside the preset and never upscale. Source H.264 profile and level come from the AVC configuration record when present. The controls only change the preview.
+- **Presets.** Open **Settings** with **⌘1** and choose a per-item preset. Alongside Apple compatible, there are 13 resolution and quality variants and five legacy device presets. The three additional commands keep metadata-only, H.264 and HEVC outputs available. The **Tracks** tab (**⌘4**) shows the source and planned output. H.264 outputs have independent profile and level controls. A different preset resets those overrides. Dimensions fit the original aspect ratio inside the preset and never upscale. Source H.264 profile and level come from the AVC configuration record when present.
 - **Languages.** The Settings and lookup menus offer 41 languages with English and Persian first. The popover changes only that search. Provider coverage varies. Apple uses the US store.
 - **Sorting.** Expand this section in **Metadata** to edit album, artist, composer, studio, network, sort keys, disc and track fields, DVD numbers and absolute episode number. DVD order uses its alternate pair in the queue and in manual TheTVDB episode lookup. The regular season and episode remain available when switching it off. TMDB and Apple continue to use regular numbering. **Advanced → Genre ID** shows 28 movie genres by name and retains their numeric store IDs.
-- **Quit protection.** A nonempty queue triggers a warning on quit. **Don’t Quit** is the default. A completed progress preview does not save files or clear the warning.
+- **Quit protection.** Quitting with pending work or an active encode triggers a warning. **Don’t Quit** is the default. Confirming quit during encoding waits for the helper to stop and removes the unfinished file.
 
 ### Metadata menu
 
@@ -75,18 +91,23 @@ If you have an encrypted `.miflickskeys` profile, open **Settings → Import Key
 
 With automatic lookup on, the selected service receives a title derived from the basename, the requested language where supported, and identifiers and episode numbers for detail requests. Manual text searches are sent after a short pause. Images load from provider servers. The app does not upload video contents or folder paths. Turn off **Identify videos when added** for manual lookup only.
 
-The app opens selected files read-only during inspection. The queue and edits are session-only. Removing an item leaves the video intact. Start previews progress only. Encoding, writing metadata into files, deleting files and adding to TV are outside this build.
+The queue is session-only. Removing an item leaves the original and completed outputs intact. The sandboxed encoder reads the source through a read-only file descriptor and writes to temporary storage. The app publishes the validated result to the user-selected folder.
 
 ## Development
 
 | Area | Files |
 | --- | --- |
 | Import | `miFlicks/Import` reads local container headers and maps them to the inspectors. |
+| Encoding | `miFlicks/Encoding` plans M4V streams and tags, runs the encoder, monitors cancellation and publishes outputs. |
 | Catalog | `miFlicks/Catalog` holds filename parsing, ranking, network requests, provider clients and Keychain storage. |
 | Window | `miFlicks/Application` contains the scene, commands, settings and previews. |
-| Queue | `miFlicks/Models` and `miFlicks/Queue` manage editable drafts, selection and previews. |
+| Queue | `miFlicks/Models` and `miFlicks/Queue` manage editable drafts, selection and export status. |
 | Inspectors | `miFlicks/Inspector` contains settings, metadata, chapter and track panels, plus both lookup popovers. |
 | Tests | `Tests` includes offline request fixtures, routing, parsing, identity matching, artwork, queue state and layout checks. |
+
+The **Embed M4V encoder** build phase looks for `/opt/homebrew/bin/ffmpeg` and `/usr/local/bin/ffmpeg`. Supply a trusted local executable with the build setting `MIFLICKS_FFMPEG=/absolute/path/to/ffmpeg` if needed. The helper requires the fd protocol and libx264, libx265, AAC and mov_text encoders. Its architecture must match the target Mac. The build signs the embedded copy with sandbox inheritance and leaves the installation untouched. No third-party binaries are checked in.
+
+The integration test converts both fixture formats, checks chapter, poster and track data, and verifies that the inputs are unchanged. It skips if the tool was absent at build time.
 
 For the offline tests, use **⌘U** or run this command with Xcode selected.
 

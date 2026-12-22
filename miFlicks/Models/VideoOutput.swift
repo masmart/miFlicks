@@ -1,6 +1,6 @@
 import Foundation
 
-/// A queue item's planned output. The preview never opens or changes a movie.
+/// All presets use the same M4V container.
 enum VideoPreset: String, CaseIterable, Identifiable {
     case apple = "Apple compatible"
     case uhd = "2160p", fullHD = "1080p", hd = "720p", sd = "480p"
@@ -65,7 +65,7 @@ enum VideoPreset: String, CaseIterable, Identifiable {
     }
 }
 
-struct VideoStream {
+struct VideoStream: Equatable {
     var codec: String
     var width = 0
     var height = 0
@@ -84,16 +84,21 @@ struct VideoStream {
         return profile + "@" + level
     }
 
-    func dimensions(limit: Int?) -> String? {
-        guard width > 0, height > 0 else { return limit.map { "\($0)p" } }
-        guard let limit else { return "\(width) × \(height)" }
+    func outputSize(limit: Int?) -> (width: Int, height: Int)? {
+        guard width > 0, height > 0, width <= 65536, height <= 65536 else { return nil }
+        guard let limit else { return (width, height) }
         // Fit in the preset's bounding box, including rotated and widescreen sources.
         let longEdge = limit == 480 ? 854 : limit * 16 / 9
         let ratio = min(1.0, Double(longEdge) / Double(max(width, height)),
                         Double(limit) / Double(min(width, height)))
-        guard ratio < 1 else { return "\(width) × \(height)" }
+        guard ratio < 1 else { return (width, height) }
         func even(_ value: Int) -> Int { max(2, Int((Double(value) * ratio / 2).rounded()) * 2) }
-        return "\(even(width)) × \(even(height))"
+        return (even(width), even(height))
+    }
+
+    func dimensions(limit: Int?) -> String? {
+        guard let size = outputSize(limit: limit) else { return limit.map { "\($0)p" } }
+        return "\(size.width) × \(size.height)"
     }
 
     func description(duration: String, output: OutputOptions? = nil) -> String {

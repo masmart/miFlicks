@@ -14,18 +14,27 @@ final class Workspace {
     private var pendingSelection: UUID?
     var inspector: InspectorTab = .metadata
     var inspectorVisible = true
+    var currentID: UUID?
+    var position = 0
+    var batchCount = 0
     var progress: Double?
+    var stopping = false
+    var encodingMessage: String?
+    @ObservationIgnored var encodingTask: Task<Void, Never>?
 
     var selected: QueueItem? { items.first { $0.id == selection } }
-    // There is no save/export step in the preview. Even a finished preview is unsaved.
-    var hasUnsavedVideos: Bool { !items.isEmpty }
-    var isPreviewing: Bool { progress != nil }
-    var canStart: Bool { !items.isEmpty && !items.contains { $0.loading || $0.identifying } }
-    var canRemove: Bool { selection != nil && !isPreviewing }
+    var hasUnsavedVideos: Bool { items.contains { !$0.exportState.saved } }
+    var isEncoding: Bool { currentID != nil }
+    var pendingItems: [QueueItem] { items.filter { $0.sourceURL != nil && !$0.exportState.saved } }
+    var canStart: Bool {
+        !isEncoding && !pendingItems.isEmpty && !items.contains { $0.loading || $0.identifying }
+    }
+    var canToggle: Bool { isEncoding ? !stopping : canStart }
+    var canRemove: Bool { selection != nil && !isEncoding }
 
     @discardableResult
     func insert(_ drafts: [VideoDraft], loading: Bool = false) -> [UUID] {
-        guard !isPreviewing, !drafts.isEmpty else { return [] }
+        guard !isEncoding, !drafts.isEmpty else { return [] }
         let additions = drafts.map { QueueItem($0, loading: loading) }
         items.append(contentsOf: additions)
         if loading {
@@ -57,7 +66,7 @@ final class Workspace {
     }
 
     func clear() {
-        guard !isPreviewing else { return }
+        guard !isEncoding else { return }
         for item in items { item.lookupTask?.cancel() }
         items.removeAll()
         select(nil)

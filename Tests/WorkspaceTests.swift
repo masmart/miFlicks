@@ -13,7 +13,7 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertFalse(model.canStart)
         model.finishLoading(batch)
         XCTAssertEqual(model.selected?.displayName, "F1")
-        XCTAssertTrue(model.canStart)
+        XCTAssertFalse(model.canStart, "Samples have no video payload")
     }
 
     func testEarlierBatchDoesNotStealSelection() {
@@ -73,16 +73,32 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertFalse(video.tracks.contains { $0.linkedTrack == stereo.id })
     }
 
-    func testPreviewLocksQueueUntilStopped() {
+    @MainActor
+    func testEncodingLocksQueueUntilStopped() async throws {
         let model = Workspace.atLaunch(arguments: ["--sample", "--tab", "tracks"])
         XCTAssertEqual(model.inspector, .tracks)
-        model.togglePreview()
-        XCTAssertTrue(model.isPreviewing)
+        XCTAssertFalse(model.canStart)
+        let folder = FileManager.default.temporaryDirectory
+        let item = try XCTUnwrap(model.selected)
+        item.sourceURL = folder.appendingPathComponent("source.mp4")
+        let started = expectation(description: "Running encode")
+        model.startEncoding(destinations: [item.id: folder]) { _, _, progress in
+            progress(0.35)
+            started.fulfill()
+            try await Task.sleep(for: .seconds(30))
+            throw ExportFailure("Unexpected completion")
+        }
+        await fulfillment(of: [started], timeout: 2)
+        XCTAssertEqual(item.exportState, .encoding)
+        XCTAssertTrue(model.isEncoding)
         model.removeSelection()
         model.clear()
         XCTAssertEqual(model.items.count, 1)
         XCTAssertTrue(model.insert([.episode]).isEmpty)
-        model.togglePreview()
+        await model.cancelAndWait()
+        XCTAssertEqual(item.exportState, .cancelled)
+        XCTAssertFalse(model.isEncoding)
+        XCTAssertTrue(model.canStart)
         model.removeSelection()
         XCTAssertTrue(model.items.isEmpty)
     }
