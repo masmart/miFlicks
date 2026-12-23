@@ -3,7 +3,6 @@ import SwiftUI
 struct SettingsInspector: View {
     @Bindable var item: QueueItem
     private let labelWidth: CGFloat = 84
-    private let folders = ["miFlicks Folder", "Source Folder", "Movies", "Desktop"]
 
     private func languages(subtitles: Bool) -> String {
         var seen = Set<String>()
@@ -29,7 +28,13 @@ struct SettingsInspector: View {
                     .help("All presets produce a new .m4v file. See Tracks for codec details.")
                 }
                 FormRow(label: "Destination", labelWidth: labelWidth) {
-                    destinationMenu
+                    Label(item.output.sendToTV ? "TV Library" : "~/Movies/miFlicks",
+                          systemImage: item.output.sendToTV ? "tv" : "folder.fill")
+                        .lineLimit(1).truncationMode(.middle).padding(.horizontal, 7)
+                        .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
+                        .background(.black.opacity(0.045), in: RoundedRectangle(cornerRadius: 5))
+                        .help(item.output.sendToTV ? "Send to TV without a separate miFlicks copy."
+                              : "Automatically save in your Movies folder.")
                 }
                 FormRow(label: "Filename", labelWidth: labelWidth) {
                     M4VNameField(item: item)
@@ -42,7 +47,7 @@ struct SettingsInspector: View {
             InspectorSection("TV", expanded: true, contentSpacing: 12) {
                 FormRow(label: "", labelWidth: labelWidth) {
                     Check(label: "Add to TV app", value: $item.output.sendToTV)
-                        .help("Add the finished M4V to your TV library. macOS may ask for permission.")
+                        .help("Import into TV only. macOS may ask for permission to control TV.")
                 }
             }
             InspectorSection("Details", expanded: false, contentSpacing: 12) {
@@ -56,32 +61,6 @@ struct SettingsInspector: View {
                 Readout(label: "Tracks", value: String(item.tracks.count), labelWidth: labelWidth)
             }
         }
-    }
-
-    private var destinationMenu: some View {
-        OutputMenu(label: "Destination", value: item.output.customFolder?.lastPathComponent ?? item.output.destination,
-                   symbol: "folder.fill") {
-            ForEach(folders, id: \.self) { name in
-                Button {
-                    item.output.destination = name
-                    item.output.customFolder = nil
-                } label: {
-                    if item.output.customFolder == nil && item.output.destination == name {
-                        Label(name, systemImage: "checkmark")
-                    } else {
-                        Text(name)
-                    }
-                }
-            }
-            Divider()
-            Button("Choose Folder…") {
-                if let folder = OutputOptions.chooseFolder(startingAt: item.output.customFolder,
-                                                          message: "Save this video as M4V in the selected folder.") {
-                    item.output.customFolder = folder
-                }
-            }
-        }
-        .help(item.output.customFolder?.path ?? "Confirm the output folder when encoding starts.")
     }
 }
 

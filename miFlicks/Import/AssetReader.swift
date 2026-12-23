@@ -105,6 +105,9 @@ enum AssetReader {
                 file.tags[key] = number?.stringValue
             }
         }
+        if ["mp4", "m4v", "mov"].contains(url.pathExtension.lowercased()) {
+            file.people = (try? AppleMovieTags.readCredits(from: url)) ?? [:]
+        }
         return file
     }
 

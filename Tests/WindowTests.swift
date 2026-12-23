@@ -27,6 +27,35 @@ final class WindowTests: XCTestCase {
     }
 
     @MainActor
+    func testProgressFitsTheActiveCover() throws {
+        let model = Workspace()
+        model.insert([.episode, .placeholder(for: "Second.mp4")])
+        let size = NSSize(width: Layout.width - Layout.inspector, height: Layout.height)
+        let view = NSHostingView(rootView: QueueView(workspace: model).background(Color.white)
+            .preferredColorScheme(.light))
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless],
+                              backing: .buffered, defer: false)
+        window.contentView = view
+        view.setFrameSize(size)
+        for index in model.items.indices {
+            model.currentID = model.items[index].id
+            model.progress = 0.63
+            model.position = index + 1
+            model.batchCount = 2
+            model.items[index].exportState = .encoding
+            view.layoutSubtreeIfNeeded()
+            XCTAssertLessThanOrEqual(view.fittingSize.width, size.width + 1)
+            let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            view.cacheDisplay(in: view.bounds, to: bitmap)
+            let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+            let sample = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
+            sample.name = "QueueProgress\(index)"
+            sample.lifetime = .keepAlways
+            add(sample)
+        }
+    }
+
+    @MainActor
     func testSettingsInspectorAtSidebarWidth() throws {
         let item = QueueItem(.film)
         item.metadata.name = "American Sniper"
@@ -50,7 +79,7 @@ final class WindowTests: XCTestCase {
         sample.name = "SettingsInspector"
         sample.lifetime = .keepAlways
         add(sample)
-        item.output.customFolder = URL(fileURLWithPath: "/" + String(repeating: "Folder", count: 25))
+        item.output.sendToTV = false
         item.metadata.name = String(repeating: "عنوان فیلم", count: 12)
         view.layoutSubtreeIfNeeded()
         XCTAssertLessThanOrEqual(view.fittingSize.width, size.width + 1)

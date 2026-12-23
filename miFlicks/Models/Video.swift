@@ -29,8 +29,6 @@ struct OutputOptions: Equatable {
     }
     var h264Profile: String?
     var h264Level: String?
-    var destination = "miFlicks Folder"
-    var customFolder: URL?
     var titleOverride: String?
     var deleteSource = false
     var sendToTV = false
@@ -198,7 +196,7 @@ struct VideoDraft {
             .directors: ["Joseph Kosinski"],
             .producers: ["Lewis Hamilton", "Joseph Kosinski", "Chad Oman", "Jerry Bruckheimer", "Brad Pitt"]
         ]
-        info.advanced = ["Content ID": "911430", "Creation Date": "12/21/26", "Encoding Tool": "miFlicks 0.1"]
+        info.advanced = ["Content ID": "911430", "Creation Date": "12/21/26"]
         return VideoDraft(
             sourceName: "F1.mkv", metadata: info,
             chapterTimes: [

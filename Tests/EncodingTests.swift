@@ -82,6 +82,7 @@ final class EncodingTests: XCTestCase {
                 let actions = ExportActions(addToTV: { url in
                     XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
                     sent.append(url)
+                    return url
                 }, moveToTrash: { url in
                     XCTAssertEqual(url.path, source.path)
                     XCTAssertTrue(FileManager.default.fileExists(atPath: target.path))
@@ -133,7 +134,7 @@ final class EncodingTests: XCTestCase {
         let data = try Data(contentsOf: original)
         item.output.deleteSource = true
         item.output.sendToTV = true
-        let actions = ExportActions(addToTV: { _ in XCTFail("Unpublished TV file") },
+        let actions = ExportActions(addToTV: { _ in XCTFail("Unpublished TV file"); return nil },
                                     moveToTrash: { _ in XCTFail("Premature deletion") })
         for badPlan in [true, false] {
             if badPlan { item.chapters[1].time = "invalid" } else { item.chapters = item.originalChapters }
@@ -147,19 +148,70 @@ final class EncodingTests: XCTestCase {
         }
     }
 
-    func testFailedTVAndTrashRemainWarningsOnASavedOutput() async throws {
+    func testFailedTVPreservesBothTheExportAndTheOriginal() async throws {
         let folder = try temporaryFolder()
         let item = try await writableItem(in: folder)
         item.output.deleteSource = true
         item.output.sendToTV = true
         let actions = ExportActions(addToTV: { _ in throw ExportFailure("TV denied") },
-                                    moveToTrash: { _ in throw ExportFailure("No Trash") })
+                                    moveToTrash: { _ in XCTFail("TV failed, must keep original") })
         let result = try await M4VEncoder.encode(XCTUnwrap(EncodingPlan(item)), in: folder, actions: actions) { _ in }
         XCTAssertFalse(result.addedToTV)
         XCTAssertFalse(result.sourceTrashed)
         XCTAssertEqual(result.warnings.count, 2)
         XCTAssertTrue(FileManager.default.fileExists(atPath: result.url.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: try XCTUnwrap(item.sourceURL).path))
+    }
+
+    func testAutomaticMoviesAndTVOnlyDestinations() async throws {
+        let movies = try temporaryFolder()
+        let manager = FileManager.default
+        let item = try await localItem()
+        let normal = item.output.exportFolder(in: movies)
+        XCTAssertEqual(normal.path, movies.appendingPathComponent("miFlicks").path)
+        XCTAssertEqual(OutputOptions.userMovies?.lastPathComponent, "Movies")
+        XCTAssertFalse(try XCTUnwrap(OutputOptions.userMovies).path.contains("/Library/Containers/"))
+        item.output.sendToTV = true
+        let stage = item.output.exportFolder(in: movies)
+        let libraryFile = movies.appendingPathComponent("TV Library.m4v")
+        let actions = ExportActions(addToTV: { url in
+            try manager.copyItem(at: url, to: libraryFile)
+            return libraryFile
+        })
+        let plan = try XCTUnwrap(EncodingPlan(item))
+        let copied = try await M4VEncoder.encode(plan, in: stage, actions: actions) { _ in }
+        XCTAssertTrue(copied.addedToTV)
+        XCTAssertTrue(copied.warnings.isEmpty)
+        XCTAssertEqual(copied.url, libraryFile)
+        XCTAssertTrue(try manager.contentsOfDirectory(atPath: stage.path).isEmpty)
+        XCTAssertFalse(manager.fileExists(atPath: normal.path))
+        let reference = ExportActions(addToTV: { $0 })
+        let linked = try await M4VEncoder.encode(plan, in: stage, actions: reference) { _ in }
+        XCTAssertTrue(linked.addedToTV)
+        XCTAssertTrue(linked.warnings.isEmpty)
+        XCTAssertTrue(manager.fileExists(atPath: linked.url.path))
+        XCTAssertFalse(manager.fileExists(atPath: normal.path))
+        item.output.sendToTV = false
+        let local = try await M4VEncoder.encode(XCTUnwrap(EncodingPlan(item)), in: normal) { _ in }
+        XCTAssertEqual(local.url.deletingLastPathComponent().path, normal.path)
+        XCTAssertTrue(manager.fileExists(atPath: local.url.path))
+    }
+
+    func testUnverifiedTVFileCannotTriggerCleanup() async throws {
+        let folder = try temporaryFolder()
+        let item = try await writableItem(in: folder)
+        item.output.deleteSource = true
+        item.output.sendToTV = true
+        let invalid = folder.appendingPathComponent("corrupt.m4v")
+        try Data("invalid".utf8).write(to: invalid)
+        for location in [nil, invalid] {
+            let actions = ExportActions(addToTV: { _ in location }, moveToTrash: { _ in XCTFail("Unsafe cleanup") })
+            let result = try await M4VEncoder.encode(XCTUnwrap(EncodingPlan(item)), in: folder, actions: actions) { _ in }
+            XCTAssertFalse(result.warnings.isEmpty)
+            XCTAssertFalse(result.sourceTrashed)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: result.url.path))
+            XCTAssertTrue(FileManager.default.fileExists(atPath: try XCTUnwrap(item.sourceURL).path))
+        }
     }
 
     func testSharedReplacedAndCancelledSourcesAreKept() async throws {
@@ -209,6 +261,12 @@ final class EncodingTests: XCTestCase {
         tracks.insert(track, at: 1)
         reply.setParam(tracks, forKeyword: AEKeyword(keyDirectObject))
         XCTAssertNoThrow(try TVLibrary.confirm(reply))
+        let query = try TVLibrary.locationEvent(for: TVLibrary.confirm(reply))
+        XCTAssertEqual(query.eventClass, 0x636f7265)
+        XCTAssertEqual(query.eventID, 0x67657464)
+        let property = try XCTUnwrap(query.paramDescriptor(forKeyword: AEKeyword(keyDirectObject)))
+        XCTAssertEqual(property.descriptorType, typeObjectSpecifier)
+        XCTAssertEqual(property.forKeyword(AEKeyword(keyAEKeyData))?.typeCodeValue, 0x704c6f63)
     }
 
     func testEveryPresetForcesM4VContainer() async throws {
@@ -224,10 +282,114 @@ final class EncodingTests: XCTestCase {
             XCTAssertTrue(args.contains("fd:"))
             XCTAssertFalse(args.contains(plan.source.path))
             let codec = preset.codec(for: try XCTUnwrap(item.original.video))
-            let encoder = preset == .metadata ? "copy" : (codec == "HEVC" ? "libx265" : "libx264")
-            XCTAssertTrue(args.contains(encoder), preset.rawValue)
+            let copy: Set<VideoPreset> = [.apple, .metadata, .avc, .hd, .fullHD, .uhd]
+            let encoder = copy.contains(preset) ? "copy" : (codec == "HEVC" ? "libx265" : "libx264")
+            XCTAssertEqual(args[try XCTUnwrap(args.firstIndex(of: "-c:v:0")) + 1], encoder, preset.rawValue)
+            XCTAssertEqual(args.contains("-filter:v:0"), !copy.contains(preset))
             XCTAssertThrowsError(try plan.arguments(tags: tags, cover: nil, target: tags))
         }
+    }
+
+    func testCopyDecisionsArePerStreamAndRespectOverrides() throws {
+        var options = OutputOptions()
+        let video = VideoStream(codec: "H.264", width: 1920, height: 800, avcConfiguration: "High@4.1")
+        XCTAssertTrue(options.copiesVideo(video))
+        XCTAssertTrue(options.copiesVideo(VideoStream(codec: "HEVC")))
+        XCTAssertFalse(options.copiesVideo(VideoStream(codec: "VP9")))
+        XCTAssertFalse(options.copiesVideo(VideoStream(codec: "H.264", avcConfiguration: "High 10@5")))
+        XCTAssertTrue(options.copiesAudio(Track(kind: .stereo, input: "AAC, 2 ch")))
+        XCTAssertTrue(options.copiesAudio(Track(kind: .surround, input: "Dolby Digital Plus, 6 ch")))
+        XCTAssertFalse(options.copiesAudio(Track(kind: .surround, input: "DTS, 6 ch")))
+        options.h264Level = "4.1"
+        XCTAssertTrue(options.copiesVideo(video))
+        options.h264Profile = "Main"
+        XCTAssertFalse(options.copiesVideo(video))
+        options.preset = .hd
+        XCTAssertFalse(options.copiesVideo(video))
+        options.preset = .fullHD
+        XCTAssertTrue(options.copiesVideo(video))
+        options.preset = .fullHDHQ
+        XCTAssertFalse(options.copiesVideo(video))
+    }
+
+    private func streamHash(_ source: URL, map: String, in folder: URL) async throws -> Data {
+        let file = folder.appendingPathComponent(UUID().uuidString)
+        let args = ["-nostdin", "-loglevel", "error", "-protocol_whitelist", "fd", "-i", "fd:",
+                    "-map", map, "-c", "copy", "-f", "hash", "-hash", "sha256", file.path]
+        try await EncoderProcess().run(tool: XCTUnwrap(M4VEncoder.tool), source: source, arguments: args,
+                                       durationMS: nil, scratch: folder, progress: { _ in })
+        let bytes = try Data(contentsOf: file)
+        XCTAssertTrue(bytes.starts(with: "SHA256=".utf8))
+        return bytes
+    }
+
+    func testDefaultRemuxPreservesVideoAndAudioPacketsAndWritesAppleCredits() async throws {
+        for ext in ["mkv", "mp4"] {
+            let folder = try temporaryFolder()
+            let item = try await localItem(ext)
+            item.fastStart = ext == "mkv"
+            for index in item.tracks.indices { item.tracks[index].enabled = true }
+            item.metadata.people = [.actors: ["الف & ب", "Actor", "Actor"], .directors: ["Director"],
+                                    .coDirectors: ["Co-director"], .writers: ["Writer"], .producers: ["Producer"]]
+            item.metadata.sorting["Studio"] = "Example Studio"
+            let job = try XCTUnwrap(EncodingPlan(item))
+            let result = try await M4VEncoder.encode(job, in: folder) { _ in }
+            for map in ["0:V:0", "0:a:0", "0:a:1"] {
+                let before = try await streamHash(job.source, map: map, in: folder)
+                let after = try await streamHash(result.url, map: map, in: folder)
+                XCTAssertEqual(before, after, "\(ext) \(map)")
+            }
+            let data = try Data(contentsOf: result.url)
+            let version = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
+            XCTAssertEqual(AppleMovieTags.encoder, "miFlicks " + version)
+            let encoded = try XCTUnwrap(data.range(of: Data([0xa9, 0x65, 0x6e, 0x63])))
+            let start = encoded.upperBound + 16
+            XCTAssertEqual(data[start..<(start + AppleMovieTags.encoder.utf8.count)], Data(AppleMovieTags.encoder.utf8))
+            XCTAssertNil(data.range(of: Data("miFlicks-reserved-".utf8)))
+            XCTAssertNotNil(data.range(of: Data("com.apple.iTunes".utf8)))
+            XCTAssertNotNil(data.range(of: Data("iTunMOVI".utf8)))
+            let xmlStart = try XCTUnwrap(data.range(of: Data("<?xml".utf8))).lowerBound
+            let xmlEnd = try XCTUnwrap(data.range(of: Data("</plist>".utf8))).upperBound
+            let plist = try PropertyListSerialization.propertyList(from: data[xmlStart..<xmlEnd], format: nil)
+            let movie = try XCTUnwrap(plist as? [String: Any])
+            XCTAssertEqual(movie["studio"] as? String, "Example Studio")
+            XCTAssertEqual(movie["cast"] as? [[String: String]], [["name": "الف & ب"], ["name": "Actor"]])
+            XCTAssertEqual(movie["directors"] as? [[String: String]], [["name": "Director"], ["name": "Co-director"]])
+            XCTAssertEqual(movie["screenwriters"] as? [[String: String]], [["name": "Writer"]])
+            XCTAssertEqual(movie["producers"] as? [[String: String]], [["name": "Producer"]])
+            let reimport = await FileInspection.read(result.url)
+            XCTAssertEqual(reimport.embeddedMetadata?.people[.actors], ["الف & ب", "Actor"])
+            XCTAssertEqual(reimport.embeddedMetadata?.people[.directors], ["Director", "Co-director"])
+        }
+    }
+
+    func testHeaderProbeRecoversCompatibleStreamsWhenInspectionFails() async throws {
+        let folder = try temporaryFolder()
+        let item = try await localItem()
+        item.install(FileInspection(warning: "Unknown container"))
+        let plan = try XCTUnwrap(EncodingPlan(item))
+        let result = try await M4VEncoder.encode(plan, in: folder) { _ in }
+        XCTAssertFalse(result.warnings.isEmpty)
+        for map in ["0:V:0", "0:a:0", "0:a:1"] {
+            let before = try await streamHash(plan.source, map: map, in: folder)
+            let after = try await streamHash(result.url, map: map, in: folder)
+            XCTAssertEqual(before, after)
+        }
+    }
+
+    func testHEVCIsCopiedWhenRewrapped() async throws {
+        let folder = try temporaryFolder()
+        let item = try await localItem()
+        item.output.preset = .hevc
+        let hevc = try await M4VEncoder.encode(XCTUnwrap(EncodingPlan(item)), in: folder) { _ in }
+        let source = QueueItem(.placeholder(for: hevc.url.lastPathComponent))
+        source.sourceURL = hevc.url
+        source.install(await FileInspection.read(hevc.url))
+        XCTAssertEqual(source.original.video?.codec, "HEVC")
+        let copy = try await M4VEncoder.encode(XCTUnwrap(EncodingPlan(source)), in: folder) { _ in }
+        let before = try await streamHash(hevc.url, map: "0:V:0", in: folder)
+        let after = try await streamHash(copy.url, map: "0:V:0", in: folder)
+        XCTAssertEqual(before, after)
     }
 
     func testTrackRemovalDoesNotRenumberInputsAndChaptersAreValidated() async throws {
@@ -287,7 +449,7 @@ final class EncodingTests: XCTestCase {
         let last = queue.items[2]
         first.sourceURL = folder.appendingPathComponent("bad.mkv")
         last.sourceURL = folder.appendingPathComponent("good.mkv")
-        queue.startEncoding(destinations: [first.id: folder, last.id: folder]) { job, directory, progress in
+        queue.startEncoding(in: folder) { job, directory, progress in
             if job.source.lastPathComponent == "bad.mkv" { throw ExportFailure("Unreadable input") }
             progress(0.5)
             return ExportResult(url: directory.appendingPathComponent(M4VFile.name(job.exportTitle)))

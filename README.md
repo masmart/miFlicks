@@ -7,7 +7,7 @@ Native SwiftUI and AppKit video queue for macOS. Identify movies and episodes, e
 A normal Git clone includes the encoder for both Apple Silicon and Intel Macs. Xcode can build and run the encoder offline. No separate FFmpeg installation, Homebrew, package manager or first-launch download is required. Online catalog and artwork requests still use the network.
 
 1. Open `miFlicks.xcodeproj` in Xcode 16 or later on macOS 14 or later. Select **miFlicks → My Mac** and press **⌘R**.
-2. Drop a video into the queue or use **⌘O**. Open **Metadata** with **⌘2**. The Name and Show magnifiers use the configured providers. With no keys configured, the US Apple catalog is available in English. You can try it without keys using **⇧⌘O** to load the F1 sample, then opening the Name magnifier.
+2. Drop a video into the queue or use **⌘O**. Open **Metadata** with **⌘2**. The Name and Show magnifiers use the configured providers. With no keys configured, the US Apple catalog is available in English.
 3. For posters, cast, credits and additional languages, open **miFlicks → Settings…** with **⌘,** and paste your **API Read Access Token** from [TMDB API settings](https://www.themoviedb.org/settings/api). Use the long read token. The short v3 API key is a different credential.
 4. Choose your preferred language. Automatic lookup is on for fresh installations. Existing preferences are preserved. If upgrading, check **Identify videos when added** before importing. Click **Test Connection**, then **Save**.
 
@@ -27,28 +27,28 @@ For a quick check, import either file in `Tests/Fixtures`. These two-second blac
 ## Encode to M4V
 
 1. Add real video files and wait for inspection and any automatic lookup to finish. The F1 and TV demo entries have no source video and are skipped.
-2. Choose a preset under **Settings** (⌘1). The filename previews the movie title and estimated output quality. Edit just the title, or clear it to follow metadata again. **Destination → Choose Folder…** sets a folder for one item. The other choices open a folder confirmation when the batch starts, once per destination.
-3. Review **Metadata**, **Chapters** and **Tracks**. Click **Start** or press **⌘Return** to encode pending videos in order. Progress is based on encoded timestamps. An unknown duration shows a spinner. **Stop** cancels the current conversion and leaves later items pending.
+2. Choose a preset under **Settings** (⌘1). The filename previews the movie title and estimated output quality. Edit just the title, or clear it to follow metadata again. The destination follows **Add to TV app**. Ordinary exports go to `~/Movies/miFlicks/`. The app creates this folder automatically and never prompts for a destination.
+3. Review **Metadata**, **Chapters** and **Tracks**. Click **Start** or press **⌘Return** to encode pending videos in order. The active cover shows progress and the percentage based on output timestamps. An unknown duration shows a spinner on the cover. **Stop** cancels the current conversion and leaves later items pending.
 4. Click the completed filename under a poster to reveal the M4V in Finder. A failed video shows a reason, and the next video still runs. Start again to retry unfinished videos. Editing a completed entry marks it pending again. Entries whose source was moved to Trash are read-only.
 
 All presets create a separate Apple-branded M4V with H.264 or HEVC video. The final name uses the actual encoded dimensions, for example `American Sniper (1080p HD).m4v`. A cropped 1920-wide film is still 1080p HD. For episodes the title includes the show and episode number when available. Existing files are never overwritten. Collisions produce `American Sniper (1080p HD) (2).m4v` and so on. The app checks the container brand and video track before publishing the finished file. Allow enough space on the startup disk for one temporary output and on the destination for each completed video.
 
-- **Apple compatible** encodes HEVC sources as HEVC and other sources as H.264. The HEVC presets use the hvc1 tag. HQ uses a slower, higher quality setting. **Update Metadata** copies compatible H.264/HEVC video and AAC/AC-3/E-AC-3 audio into a new M4V. Use **Apple compatible** for other codecs.
-- Enabled audio is encoded as AAC. Selected text subtitles become MPEG-4 Timed Text. Bitmap subtitles are skipped with a warning. Styling, sample-level forcing and track links do not transfer. If the local inspector cannot parse a container, the encoder tries its first video and all audio, and reports the limitation.
-- Output tags include title, genre, date, synopsis, show and episode numbers when present. Selected online JPEG/PNG artwork is embedded when available. A missing poster produces a warning. Chapter edits must use increasing times within the video. Some inspector-only fields, including cast lists and provider IDs, stay in the queue.
+- **Apple compatible** automatically remuxes compatible H.264 and HEVC video. With **Automatic** profile and level, the compressed video is copied without a quality change. Standard presets can also copy matching video when no resizing is needed. A smaller output size, a different codec, a profile or level change, HQ or a legacy preset triggers video encoding. **Tracks** shows “Copy” for a planned video copy. HEVC uses the hvc1 tag. **Update Metadata** requires compatible video and audio.
+- Audio is handled per track. Compatible AAC, AC-3 and E-AC-3 can pass through. Other enabled audio is converted to AAC. Selected text subtitles become MPEG-4 Timed Text. Bitmap subtitles are skipped with a warning. Styling, sample-level forcing and track links do not transfer. If local inspection fails, the bundled helper probes the codecs and includes the first video and all audio. Review subtitles and chapters in this case.
+- Output tags include title, genre, date, synopsis, show and episode numbers when present. Selected online JPEG/PNG artwork is embedded when available. A missing poster produces a warning. Chapter edits must use increasing times within the video. The M4V stores the app version in **Encoded by** and embeds cast, directors, screenwriters, producers and studio in the Apple `iTunMOVI` tag when available. Provider IDs stay in the queue.
 - **Optimize for Web Streaming** moves the movie index to the front. Disabling **Large File Size Support** rejects outputs over the 32-bit file size limit.
 
 ### After a successful export
 
 Both options are off by default and apply to the selected video. The file is saved under its final name before either action runs.
 
-- **Add to TV app** asks TV to import the M4V into its library and waits for a track reference. On first use, grant miFlicks permission to control TV. If needed, review **System Settings → Privacy & Security → Automation**. A failed or unconfirmed import produces a warning. The M4V stays in the destination.
-- **Delete Source Files** moves the original to Trash after verifying the exported file in its destination. It works independently of TV import. An encode or save failure, cancellation before cleanup, a changed source, or another queue entry using the source prevents removal. If Trash is unavailable, the original is kept.
+- **Add to TV app** sends the M4V to TV without creating a copy in `~/Movies/miFlicks/`. On first use, grant permission to control TV in **System Settings → Privacy & Security → Automation**. The app asks TV for the imported track’s location. When TV makes a copy, miFlicks verifies the copy and removes its staging file. If TV references the file in place, keep that file in `~/Movies/TV/miFlicks Imports/` for playback. Failed or unverifiable imports retain the M4V there for recovery and show a warning.
+- **Delete Source Files** moves the original to Trash after verifying the exported file in its destination. If TV import is selected, the app must also confirm the TV file before moving the original. An encode or save failure, cancellation before cleanup, a changed source, or another queue entry using the source prevents removal. If Trash is unavailable, the original is kept.
 - Hover over a completed filename to see the actions performed and any warnings.
 
 ## Inspector and queue
 
-- **Posters.** Imported items start with a portrait placeholder. A TMDB film prefers its poster, with a backdrop as fallback. An episode prefers its still. The queue fits either shape without cropping. If one TMDB result has a different localized title, automatic matching checks its alternative titles before accepting it.
+- **Posters.** Imported items start with a portrait placeholder. Movies prefer a landscape backdrop and fall back to a portrait poster. An episode prefers its still. The queue fits either shape without cropping. If one TMDB result has a different localized title, automatic matching checks its alternative titles before accepting it.
 - **Presets.** Open **Settings** with **⌘1** and choose a per-item preset. Alongside Apple compatible, there are 13 resolution and quality variants and five legacy device presets. The three additional commands keep metadata-only, H.264 and HEVC outputs available. The **Tracks** tab (**⌘4**) shows the source and planned output. H.264 outputs have independent profile and level controls. A different preset resets those overrides. Dimensions fit the original aspect ratio inside the preset and never upscale. Source H.264 profile and level come from the AVC configuration record when present.
 - **Languages.** The Settings and lookup menus offer 41 languages with English and Persian first. The popover changes only that search. Provider coverage varies. Apple uses the US store.
 - **Sorting.** Expand this section in **Metadata** to edit album, artist, composer, studio, network, sort keys, disc and track fields, DVD numbers and absolute episode number. DVD order uses its alternate pair in the queue and in manual TheTVDB episode lookup. The regular season and episode remain available when switching it off. TMDB and Apple continue to use regular numbering. **Advanced → Genre ID** shows 28 movie genres by name and retains their numeric store IDs.
@@ -87,7 +87,7 @@ The optional [TheTVDB v4 API](https://thetvdb.com/api-information) accepts a pro
 - **Manual** starts from the magnifier beside Name or Show. Switch between Movie and TV Show, edit the text and choose a language. Blue bars show local title similarity, separate from the audience rating. Press ↑ or ↓ and **Return**, or select a row and press **OK**. **Esc** closes without applying. Choose **More Results** at the bottom of a full page. Add a year to narrow the search.
 - **Episodes** use the Season Number and Episode Number fields, or an episode marker in the TV search text. Clear both fields to select a series alone. TheTVDB uses the series' default episode order unless **Sorting → Use DVD Order** is checked. Season 0 is supported for specials.
 - **Artwork** opens a three-column gallery of available stills, backdrops and posters for a selected online title. Click one to update the inspector and queue. Which images, translations, credits, ratings and descriptions appear depends on provider coverage.
-- **Offline demo** includes an F1 sample (**⇧⌘O**) and a TV sample (**+ → Add TV Sample**). The sample artwork is drawn from the supplied references and SF Symbols. Clear both credentials and disable Apple search to use only the demo.
+- **Offline demo** includes a TV sample (**+ → Add TV Sample**). The sample artwork is drawn from the supplied references and SF Symbols. Clear both credentials and disable Apple search to use only the demo.
 
 Apple lookup uses the [iTunes Search API](https://performance-partners.apple.com/search-api) for US catalog titles. The app uses season names and store track numbers to find individual episodes. Bonus material and nonstandard numbering may affect a match. Apple results link to the store when available. They do not download artwork or previews. Apple requests are capped at 20 per minute with a five-minute in-memory result cache. Test Connection checks the configured credentials or searches a fixed sample title for Apple.
 
@@ -99,7 +99,7 @@ If you have an encrypted `.miflickskeys` profile, open **Settings → Import Key
 
 With automatic lookup on, the selected service receives a title derived from the basename, the requested language where supported, and identifiers and episode numbers for detail requests. Manual text searches are sent after a short pause. Images load from provider servers. The app does not upload video contents or folder paths. Turn off **Identify videos when added** for manual lookup only.
 
-The queue is session-only. Removing an item leaves the original and completed outputs intact. The sandboxed encoder reads the source through a read-only file descriptor and writes to temporary storage. The app publishes the validated result to the user-selected folder.
+The queue is session-only. Removing an item leaves the original and completed outputs intact. The sandboxed encoder reads the source through a read-only file descriptor and writes to temporary storage. The app uses the sandbox Movies permission to publish the validated result or hand it to TV.
 
 ## Development
 
@@ -119,7 +119,7 @@ The **Embed M4V encoder** phase uses the two compressed FFmpeg 9.1 executables i
 
 [Encoder provenance, releases and checksums](Tools/FFmpeg/NOTICE.txt) and the [GPL license](Tools/FFmpeg/GPL-3.0.txt) are also copied into the app's Resources folder. For updates, verify each upstream ZIP against its published SHA-256, check the executable signature and system library dependencies, and gzip the original executable with `gzip -n -c`. Update the executable hashes in `Tools/embed-encoder.sh` and the notice together. Keep the corresponding sources and licensing information with any redistribution.
 
-The integration test requires the bundled helper and converts both fixture formats using every preset. It checks M4V output, chapter, poster and track data, and verifies that the inputs are unchanged.
+The integration test requires the bundled helper and converts both fixture formats using every preset. It checks the M4V brand, chapters, artwork, Apple credits, audio and subtitle tracks. Packet hashes verify lossless remuxing. Tests simulate TV copying, referencing and rejecting files without touching a real TV library.
 
 For the offline tests, use **⌘U** or run this command with Xcode selected.
 

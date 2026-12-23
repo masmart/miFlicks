@@ -1,4 +1,5 @@
-import AppKit
+import Darwin
+import Foundation
 
 enum ExportState: Equatable {
     case pending, encoding, cancelled
@@ -12,18 +13,24 @@ enum ExportState: Equatable {
 }
 
 extension OutputOptions {
-    @MainActor
-    static func chooseFolder(startingAt suggestion: URL?, message: String) -> URL? {
-        let panel = NSOpenPanel()
-        panel.title = "M4V Output Folder"
-        panel.message = message
-        panel.prompt = "Use Folder"
-        panel.directoryURL = suggestion
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.canCreateDirectories = true
-        panel.allowsMultipleSelection = false
-        return panel.runModal() == .OK ? panel.url : nil
+    /// The sandbox's NSHomeDirectory is the app container. Resolve the real
+    /// Movies folder using the account record and the Movies entitlement.
+    static var userMovies: URL? {
+        var record = passwd()
+        var result: UnsafeMutablePointer<passwd>?
+        var buffer = [CChar](repeating: 0, count: max(16384, sysconf(_SC_GETPW_R_SIZE_MAX)))
+        return buffer.withUnsafeMutableBufferPointer { bytes in
+            guard getpwuid_r(getuid(), &record, bytes.baseAddress!, bytes.count, &result) == 0,
+                  let home = result?.pointee.pw_dir else { return nil }
+            return URL(fileURLWithPath: String(cString: home), isDirectory: true)
+                .appendingPathComponent("Movies", isDirectory: true)
+        }
+    }
+
+    func exportFolder(in movies: URL) -> URL {
+        // TV may reference the imported file instead of making its own copy.
+        // Such files must outlive the app and must never be in a temp directory.
+        movies.appendingPathComponent(sendToTV ? "TV/miFlicks Imports" : "miFlicks", isDirectory: true)
     }
 }
 
@@ -41,47 +48,20 @@ extension Workspace {
             encodingMessage = M4VEncoder.missingTool
             return
         }
-        // Ask for a directory grant once per destination in the batch. A file
-        // selected for reading does not give the app write access to its siblings.
-        var folders: [String: URL] = [:]
-        var destinations: [UUID: URL] = [:]
-        for item in pendingItems {
-            guard let source = item.sourceURL else { continue }
-            let target = item.output.destination
-            let parent = source.deletingLastPathComponent()
-            if let folder = item.output.customFolder {
-                destinations[item.id] = folder
-                continue
-            }
-            let key = target == "Source Folder" ? parent.path : target
-            if let folder = folders[key] {
-                destinations[item.id] = folder
-                continue
-            }
-            let suggested: URL?
-            if target == "Source Folder" {
-                suggested = parent
-            } else {
-                let location: FileManager.SearchPathDirectory = target == "Desktop" ? .desktopDirectory : .moviesDirectory
-                suggested = FileManager.default.urls(for: location, in: .userDomainMask).first
-            }
-            let message = target == "miFlicks Folder"
-                ? "Choose or create your miFlicks folder. Existing files are kept."
-                : "Confirm the \(target) destination for \(source.lastPathComponent). Existing files are kept."
-            guard let folder = OutputOptions.chooseFolder(startingAt: suggested, message: message) else { return }
-            destinations[item.id] = folder
-            folders[key] = folder
+        guard let movies = OutputOptions.userMovies else {
+            encodingMessage = "Could not locate your Movies folder."
+            return
         }
-        startEncoding(destinations: destinations) { job, folder, progress in
+        startEncoding(in: movies) { job, folder, progress in
             try await M4VEncoder.encode(job, in: folder, progress: progress)
         }
     }
 
     @MainActor
-    func startEncoding(destinations: [UUID: URL], encode: @escaping Encode) {
+    func startEncoding(in movies: URL, encode: @escaping Encode) {
         guard canStart else { return }
         let items = pendingItems
-        guard let first = items.first, items.allSatisfy({ destinations[$0.id] != nil }) else { return }
+        guard let first = items.first else { return }
         encodingMessage = nil
         batchCount = items.count
         position = 1
@@ -96,7 +76,7 @@ extension Workspace {
             var issues: [String] = []
             for (index, item) in items.enumerated() {
                 if Task.isCancelled { break }
-                guard let folder = destinations[item.id] else { continue }
+                let folder = item.output.exportFolder(in: movies)
                 let shared = item.output.deleteSource && self.items.contains { other in
                     guard other.id != item.id, !other.sourceTrashed else { return false }
                     if let lhs = item.sourceStamp, let rhs = other.sourceStamp, lhs.sameFile(as: rhs) { return true }

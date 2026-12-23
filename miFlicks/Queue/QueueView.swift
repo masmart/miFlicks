@@ -50,7 +50,9 @@ struct QueueView: View {
                         alignment: .leading, spacing: 26
                     ) {
                         ForEach(workspace.items) { item in
-                            QueueTile(item: item, selected: workspace.selection == item.id) {
+                            QueueTile(item: item, selected: workspace.selection == item.id,
+                                      active: workspace.currentID == item.id, progress: workspace.progress,
+                                      stopping: workspace.stopping) {
                                 workspace.select(item.id)
                             }
                             .id(item.id)
@@ -65,6 +67,9 @@ struct QueueView: View {
                 .background(Color(white: 0.137))
                 .onChange(of: workspace.selection) { _, id in
                     if let id { withAnimation(.easeOut(duration: 0.18)) { reader.scrollTo(id) } }
+                }
+                .onChange(of: workspace.currentID) { _, id in
+                    if let id { reader.scrollTo(id) }
                 }
             }
         }
@@ -87,7 +92,6 @@ struct QueueView: View {
             Menu {
                 Button("Add Files…") { workspace.chooseFiles() }
                 Divider()
-                Button("Add F1 Sample") { workspace.stage([.film]) }
                 Button("Add TV Sample") { workspace.stage([.episode]) }
             } label: {
                 Image(systemName: "plus").frame(width: 40, height: 30)
@@ -100,21 +104,9 @@ struct QueueView: View {
                 .disabled(!workspace.canRemove)
             Spacer(minLength: 8)
             if workspace.isEncoding {
-                HStack(spacing: 7) {
-                    Text(workspace.stopping ? "Stopping…" : "M4V · \(workspace.position)/\(workspace.batchCount)")
-                        .font(.caption).monospacedDigit().lineLimit(1)
-                    if let progress = workspace.progress {
-                        ProgressView(value: progress, total: 1)
-                            .frame(minWidth: 26, maxWidth: 145)
-                            .accessibilityLabel("Encoding progress")
-                        Text(progress, format: .percent.precision(.fractionLength(0)))
-                            .font(.caption).monospacedDigit().frame(minWidth: 30)
-                    } else {
-                        ProgressView().controlSize(.small)
-                    }
-                }
-                .foregroundStyle(.secondary)
-                .padding(.trailing, 8)
+                Text(workspace.stopping ? "Stopping…" : "M4V · \(workspace.position)/\(workspace.batchCount)")
+                    .font(.caption).monospacedDigit().lineLimit(1)
+                    .foregroundStyle(.secondary).padding(.trailing, 8)
                 Spacer(minLength: 0)
             } else if !workspace.items.isEmpty && workspace.items.allSatisfy({ $0.sourceURL == nil }) {
                 Text("Add a video to encode").font(.caption).foregroundStyle(.secondary)
@@ -140,6 +132,9 @@ struct QueueView: View {
 private struct QueueTile: View {
     let item: QueueItem
     let selected: Bool
+    let active: Bool
+    let progress: Double?
+    let stopping: Bool
     let select: () -> Void
     @State private var hovered = false
 
@@ -154,6 +149,12 @@ private struct QueueTile: View {
         Button(action: select) {
             VStack(spacing: 0) {
                 cover
+                    .overlay(alignment: .bottom) {
+                        if active {
+                            EncodingOverlay(progress: progress, stopping: stopping)
+                                .allowsHitTesting(false)
+                        }
+                    }
                     .clipShape(RoundedRectangle(cornerRadius: 3))
                     .padding(5)
                     .background(.white.opacity(selected ? 0.32 : hovered ? 0.12 : 0),
@@ -173,6 +174,7 @@ private struct QueueTile: View {
         .allowsHitTesting(!item.loading)
         .help(item.original.sourceName)
         .accessibilityLabel(item.queueTitle + " " + item.metadata.year)
+        .accessibilityValue(active ? (stopping ? "Stopping" : progress?.formatted(.percent) ?? "Encoding") : "")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -182,7 +184,7 @@ private struct QueueTile: View {
             case .pending:
                 EmptyView()
             case .encoding:
-                Label("Encoding M4V…", systemImage: "waveform")
+                EmptyView()
             case .cancelled:
                 Label("Stopped", systemImage: "stop.circle")
             case .failed(let reason):
@@ -253,6 +255,31 @@ private struct QueueTile: View {
                     .foregroundStyle(.black.opacity(0.26))
                     .accessibilityHidden(true)
             }
+    }
+}
+
+private struct EncodingOverlay: View {
+    let progress: Double?
+    let stopping: Bool
+
+    var body: some View {
+        HStack(spacing: 7) {
+            if let progress, !stopping {
+                ProgressView(value: progress).progressViewStyle(.linear)
+                    .tint(.white).controlSize(.small)
+                Text(progress, format: .percent.precision(.fractionLength(0)))
+                    .monospacedDigit().fixedSize()
+            } else {
+                ProgressView().controlSize(.small)
+                Text(stopping ? "Stopping…" : "Encoding…")
+            }
+        }
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(.white).colorScheme(.dark)
+        .padding(.horizontal, 9).padding(.bottom, 8)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .bottom)
+        .background(LinearGradient(colors: [.clear, .black.opacity(0.82)],
+                                   startPoint: .top, endPoint: .bottom))
     }
 }
 
@@ -354,7 +381,10 @@ private struct QueuePopover: View {
                                         .clipped().clipShape(RoundedRectangle(cornerRadius: 3))
                                     Text(item.displayName).lineLimit(1)
                                     Spacer()
-                                    if item.loading || item.identifying {
+                                    if item.id == workspace.currentID, let progress = workspace.progress {
+                                        Text(progress, format: .percent.precision(.fractionLength(0)))
+                                            .font(.caption).monospacedDigit()
+                                    } else if item.loading || item.identifying || item.id == workspace.currentID {
                                         ProgressView().controlSize(.small)
                                     } else if item.id == workspace.selection {
                                         Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
@@ -370,10 +400,6 @@ private struct QueuePopover: View {
             }
             Divider()
             HStack {
-                Button("Add F1 Sample") {
-                    isPresented = false
-                    workspace.stage([.film])
-                }
                 Spacer()
                 Button("Clear Queue") {
                     workspace.clear()

@@ -114,7 +114,7 @@ actor TVDBClient {
             return (0.55...1.95).contains(Double(w) / Double(h))
         }
         let wide = candidates.filter { ($0.width ?? 0) > ($0.height ?? 0) }
-        if let cover = wide.first, let url = image(cover.image) { images.append(url) }
+        images += wide.compactMap { image($0.image) }
         if let url = image(series.image) { images.append(url) }
         images += candidates.compactMap { image($0.image) }
         info.setImages(images)

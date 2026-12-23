@@ -9,6 +9,7 @@ struct FileInspection {
     var chapters: [Chapter] = []
     var tracks: [Track] = []
     var tags = [String: String]()
+    var people: [PeopleField: [String]] = [:]
     var warning: String?
 
     static func read(_ url: URL) async -> FileInspection {
@@ -85,7 +86,7 @@ struct FileInspection {
 
     /// Available even when the network is offline. No file URL is retained.
     var embeddedMetadata: Metadata? {
-        guard warning == nil, !tags.isEmpty || !definition.isEmpty else { return nil }
+        guard warning == nil, !tags.isEmpty || !definition.isEmpty || !people.isEmpty else { return nil }
         var info = Metadata(name: "")
         apply(to: &info)
         return info
@@ -100,6 +101,7 @@ struct FileInspection {
     }
 
     func apply(to metadata: inout Metadata) {
+        metadata.people.merge(people) { _, embedded in embedded }
         metadata.definition = definition
         if let title = tags["title"]?.nonempty { metadata.name = title }
         if let genre = tags["genre"] { metadata.genre = genre }

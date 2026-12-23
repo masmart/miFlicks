@@ -7,7 +7,8 @@ struct EncodingPlan {
     let sharedSource: Bool
     let exportTitle: String
     let output: OutputOptions
-    let video: VideoStream?
+    private(set) var video: VideoStream?
+    private var fallbackAudio: [String] = []
     let durationMS: Int?
     let metadata: Metadata
     let chapters: [Chapter]
@@ -37,6 +38,21 @@ struct EncodingPlan {
         tracks.contains { $0.enabled && $0.kind == .subtitle && $0.encoding == "Bitmap" }
     }
 
+    // When the system inspector cannot open a container, the built-in helper
+    // can still report stream types without decoding the entire file.
+    mutating func applyStreamHeaders(_ headers: String) {
+        guard inspectionFailed || video == nil else { return }
+        let codecs = headers.split(separator: "\n").compactMap { line -> String? in
+            guard line.hasPrefix("#codec_id "), let colon = line.firstIndex(of: ":") else { return nil }
+            return line[line.index(after: colon)...].trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        guard let first = codecs.first else { return }
+        if first == "h264" || first == "hevc" {
+            video = VideoStream(codec: first == "h264" ? "H.264" : "HEVC")
+        }
+        if inspectionFailed { fallbackAudio = Array(codecs.dropFirst()) }
+    }
+
     // Keep the input seekable via stdin. The helper doesn't need a path or a sandbox
     // grant for the source, and can't follow network or local playlist references.
     func arguments(tags: URL, cover: URL?, target: URL) throws -> [String] {
@@ -57,7 +73,7 @@ struct EncodingPlan {
         if fastStart { args += ["-movflags", "+faststart"] }
         // The raw "m4v" muxer is an elementary stream. Use the ISO media muxer
         // with Apple's four-byte video brand, including its trailing space.
-        return args + ["-f", "mp4", "-brand", "M4V ", target.path]
+        return args + ["-fflags", "+bitexact", "-f", "mp4", "-brand", "M4V ", target.path]
     }
 
     private func videoOptions() throws -> [String] {
@@ -65,11 +81,11 @@ struct EncodingPlan {
         let codec = preset.codec(for: video ?? VideoStream(codec: "Unknown"))
         let hevc = codec == "HEVC"
         var args = ["-tag:v:0", hevc ? "hvc1" : "avc1"]
-        if preset == .metadata {
-            guard codec == "H.264" || hevc else {
-                throw ExportFailure("Update Metadata needs H.264 or HEVC video. Use Apple compatible to convert this source.")
-            }
+        if let video, output.copiesVideo(video) {
             return args + ["-c:v:0", "copy"]
+        }
+        if preset == .metadata {
+            throw ExportFailure("Update Metadata needs H.264 or HEVC video. Use Apple compatible to convert this source.")
         }
 
         let hq = preset.rawValue.contains(" HQ")
@@ -100,7 +116,13 @@ struct EncodingPlan {
     private func trackOptions() throws -> [String] {
         if inspectionFailed {
             // AVFoundation may not know this container. Do not silently drop all audio.
-            return ["-map", "0:a?", "-c:a", "aac", "-b:a", "256k"]
+            var args = ["-map", "0:a?"]
+            if fallbackAudio.isEmpty { return args + ["-c:a", "aac", "-b:a", "256k"] }
+            for (index, codec) in fallbackAudio.enumerated() {
+                let name = ["aac": "AAC", "ac3": "Dolby Digital", "eac3": "Dolby Digital Plus"][codec] ?? codec
+                args += try audioOptions(Track(kind: .stereo, input: name), spec: "a:\(index)")
+            }
+            return args
         }
         var audio = 0, subtitles = 0
         var args: [String] = []
@@ -126,19 +148,20 @@ struct EncodingPlan {
                 args += ["-c:\(spec)", "mov_text", "-disposition:\(spec)", track.forced == "Yes" ? "forced" : "0"]
                 subtitles += 1
             } else {
-                if output.preset == .metadata {
-                    guard ["AAC", "Dolby Digital", "Dolby Digital Plus"].contains(String(track.input.prefix { $0 != "," })) else {
-                        throw ExportFailure("This audio cannot be copied to M4V. Choose Apple compatible or disable that track.")
-                    }
-                    args += ["-c:\(spec)", "copy"]
-                } else {
-                    args += ["-c:\(spec)", "aac", "-b:\(spec)", track.kind == .surround ? "384k" : "160k"]
-                }
+                args += try audioOptions(track, spec: spec)
                 args += ["-disposition:\(spec)", audio == 0 ? "default" : "0"]
                 audio += 1
             }
         }
         return args
+    }
+
+    private func audioOptions(_ track: Track, spec: String) throws -> [String] {
+        if output.copiesAudio(track) { return ["-c:\(spec)", "copy"] }
+        guard output.preset != .metadata else {
+            throw ExportFailure("This audio cannot be copied to M4V. Choose Apple compatible or disable that track.")
+        }
+        return ["-c:\(spec)", "aac", "-b:\(spec)", track.kind == .surround ? "384k" : "160k"]
     }
 
     static func milliseconds(_ timestamp: String) -> Int? {
@@ -149,7 +172,7 @@ struct EncodingPlan {
         return (h * 3600 + m * 60) * 1000 + Int((seconds * 1000).rounded())
     }
 
-    func metadataDocument() throws -> String {
+    func metadataDocument(reservation: String? = nil) throws -> String {
         let info = metadata
         var fields = [
             "title": info.name, "date": info.releaseDate.nonempty ?? info.year,
@@ -157,6 +180,7 @@ struct EncodingPlan {
             "synopsis": info.synopsis, "copyright": info.advanced["Copyright"] ?? "",
             "media_type": info.kind == "TV Show" ? "10" : "9"
         ]
+        fields["lyrics"] = reservation
         if info.kind == "TV Show" {
             fields["show"] = info.show
             if let number = info.episodeNumber {

@@ -45,8 +45,9 @@ final class EncoderProcess: @unchecked Sendable {
                          scratch: URL, progress: (Double) -> Void) throws {
         let input = try FileHandle(forReadingFrom: source)
         defer { try? input.close() }
-        let log = scratch.appendingPathComponent("encoder.log")
+        let log = scratch.appendingPathComponent("encoder-\(UUID().uuidString).log")
         try Data().write(to: log, options: .withoutOverwriting)
+        defer { try? FileManager.default.removeItem(at: log) }
         let diagnostics = try FileHandle(forWritingTo: log)
         defer { try? diagnostics.close() }
         let pipe = Pipe()

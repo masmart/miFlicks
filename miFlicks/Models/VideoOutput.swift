@@ -121,11 +121,47 @@ struct VideoStream: Equatable {
 }
 
 extension OutputOptions {
-    static let profiles = ["Baseline", "Main", "High"]
-    static let levels = ["3.0", "3.1", "3.2", "4.0", "4.1", "4.2", "5.0", "5.1", "5.2", "6.0", "6.1", "6.2"]
+    static let profiles = ["Automatic", "Baseline", "Main", "High"]
+    static let levels = ["Automatic", "3.0", "3.1", "3.2", "4.0", "4.1", "4.2", "5.0", "5.1", "5.2", "6.0", "6.1", "6.2"]
 
     var profile: String { h264Profile ?? preset.defaultProfile }
     func level(for video: VideoStream) -> String { h264Level ?? preset.defaultLevel(for: video) }
+
+    func copiesVideo(_ input: VideoStream) -> Bool {
+        guard ["H.264", "HEVC"].contains(input.codec), preset.codec(for: input) == input.codec else { return false }
+        switch preset {
+        case .metadata:
+            return true
+        case .apple, .avc, .hevc, .uhd, .fullHD, .hd, .sd, .uhdHEVC, .fullHDHEVC, .hdHEVC:
+            break
+        default:
+            // HQ and legacy presets explicitly change compression or compatibility.
+            return false
+        }
+        if let limit = preset.heightLimit {
+            guard let size = input.outputSize(limit: limit),
+                  size.width == input.width, size.height == input.height else { return false }
+        }
+        if input.codec == "H.264" {
+            let parts = input.avcConfiguration?.components(separatedBy: "@")
+            if let sourceProfile = parts?.first, !["Baseline", "Main", "High"].contains(sourceProfile) {
+                return false
+            }
+            if let h264Profile, h264Profile != parts?.first { return false }
+            if let h264Level, Double(h264Level) != parts?.last.flatMap(Double.init) { return false }
+        }
+        return true
+    }
+
+    func copiesAudio(_ track: Track) -> Bool {
+        let codec = String(track.input.prefix { $0 != "," })
+        if codec == "AAC" { return true }
+        guard ["Dolby Digital", "Dolby Digital Plus"].contains(codec) else { return false }
+        switch preset {
+        case .universal, .iPod, .iPhone, .iPad, .appleTV: return false
+        default: return true
+        }
+    }
 }
 
 extension QueueItem {
@@ -150,7 +186,7 @@ extension QueueItem {
 
     var plannedStream: String {
         guard let video = original.video, output.preset != .metadata else { return original.stream }
-        if output.preset == .apple && video.codec == "HEVC" { return original.stream }
+        if output.copiesVideo(video) { return video.description(duration: original.duration) + " · Copy" }
         return video.description(duration: original.duration, output: output)
     }
 }

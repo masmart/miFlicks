@@ -44,7 +44,7 @@ struct MetadataInspector: View {
                         Button("Cancel", role: .cancel) {}
                     }
                 Spacer()
-                if let source = item.metadata.source {
+                if let source = item.metadata.source, source != .tmdb {
                     Link("Data from " + source.rawValue, destination: item.metadata.storeLink ?? source.website)
                         .font(.caption)
                 } else if catalog.provider(for: .movie) == .apple {
@@ -204,10 +204,12 @@ struct MetadataInspector: View {
         pick("Genre Type", dictionary(\.advanced, "Genre Type"), ["", "Movie", "TV Show", "Music"])
         text("iTunes Account", dictionary(\.advanced, "iTunes Account"))
         pick("iTunes Country", dictionary(\.advanced, "iTunes Country"), ["", "United States", "Canada", "United Kingdom", "France", "Germany", "Japan"])
-        ForEach(["Playlist ID", "Purchase Date", "Creation Date", "First Air Date", "Copyright",
-                 "Encoded by", "Encoding Tool", "XID"], id: \.self) { key in
+        ForEach(["Playlist ID", "Purchase Date", "Creation Date", "First Air Date", "Copyright"], id: \.self) { key in
             text(key, dictionary(\.advanced, key))
         }
+        Readout(label: "Encoded by", value: AppleMovieTags.encoder, labelWidth: labelWidth)
+        text("Encoding Tool", dictionary(\.advanced, "Encoding Tool"))
+        text("XID", dictionary(\.advanced, "XID"))
         multiline("Tags", dictionary(\.advanced, "Tags"))
     }
 

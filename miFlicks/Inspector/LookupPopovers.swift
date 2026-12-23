@@ -100,7 +100,7 @@ struct MetadataLookupPopover: View {
                 Spacer(minLength: 0)
                 if catalog.isDemo {
                     SettingsLink { Text("Demo · Connect…").font(.caption) }.buttonStyle(.link)
-                } else {
+                } else if catalog.provider(for: kind) != .tmdb {
                     let source = catalog.provider(for: kind)
                     Link(source.rawValue, destination: source.website).font(.caption)
                 }

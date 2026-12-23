@@ -85,7 +85,8 @@ final class WorkspaceTests: XCTestCase {
         let item = try XCTUnwrap(model.selected)
         item.sourceURL = folder.appendingPathComponent("source.mp4")
         let started = expectation(description: "Running encode")
-        model.startEncoding(destinations: [item.id: folder]) { _, _, progress in
+        model.startEncoding(in: folder) { _, output, progress in
+            XCTAssertEqual(output.lastPathComponent, "miFlicks")
             progress(0.35)
             started.fulfill()
             try await Task.sleep(for: .seconds(30))

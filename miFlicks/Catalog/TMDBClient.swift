@@ -86,11 +86,12 @@ struct TMDBClient {
             info.contentRating = us?.rating?.nonempty ?? "None"
         }
         let crew = (episode?.credits?.crew ?? []) + (item.credits?.crew ?? [])
-        let cast = (item.credits?.cast ?? []) + (episode?.credits?.guest_stars ?? [])
+        let cast = (item.credits?.cast ?? []) + (episode?.credits?.cast ?? []) + (episode?.credits?.guest_stars ?? [])
         info.people[.actors] = names(cast)
         info.people[.directors] = names(crew.filter { $0.job == "Director" })
+        info.people[.coDirectors] = names(crew.filter { $0.job == "Co-Director" })
         info.people[.producers] = names(crew.filter { ["Producer", "Executive Producer"].contains($0.job ?? "") })
-        info.people[.writers] = names(crew.filter { ["Screenplay", "Writer", "Story"].contains($0.job ?? "") })
+        info.people[.writers] = names(crew.filter { ["Screenplay", "Writer", "Story", "Teleplay"].contains($0.job ?? "") })
         info.people[.composers] = names(crew.filter { $0.job == "Original Music Composer" })
 
         let stills = [episode?.still_path] + (episode?.images?.stills ?? []).map { $0.file_path }
@@ -99,12 +100,7 @@ struct TMDBClient {
         let sceneURLs = stills.prefix(8).compactMap { image($0, size: "w300") }
         let wideURLs = backdrops.prefix(30).compactMap { image($0, size: "w780") }
         let posterURLs = posters.prefix(24).compactMap { image($0, size: "w500") }
-        var urls = sceneURLs
-        urls.append(contentsOf: posterURLs.prefix(2))
-        urls.append(contentsOf: wideURLs.prefix(2))
-        urls.append(contentsOf: wideURLs)
-        urls.append(contentsOf: posterURLs)
-        info.setImages(urls)
+        info.setImages(sceneURLs + wideURLs + posterURLs)
         return info
     }
 

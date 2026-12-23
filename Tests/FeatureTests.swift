@@ -32,7 +32,7 @@ final class FeatureTests: XCTestCase {
         item.metadata = try await catalog.identify(draft)
         XCTAssertEqual(item.queueTitle, "The Last Step")
         XCTAssertEqual(item.metadata.year, "2012")
-        XCTAssertEqual(item.metadata.artwork, .remote(URL(string: "https://image.tmdb.org/t/p/w500/p.jpg")!))
+        XCTAssertEqual(item.metadata.artwork, .remote(URL(string: "https://image.tmdb.org/t/p/w780/b.jpg")!))
         XCTAssertEqual(item.metadata.images.count, 2)
         XCTAssertEqual(item.metadata.advanced["Genre ID"], "4406")
         XCTAssertEqual(item.metadata.sorting["Studio"], "Studio A")
@@ -64,11 +64,12 @@ final class FeatureTests: XCTestCase {
         XCTAssertEqual(VideoPreset.allCases.prefix(while: { $0 != .metadata }).count, 19)
         XCTAssertEqual(item.output.preset, .apple)
         XCTAssertTrue(item.showsAVCOptions)
-        XCTAssertTrue(item.plannedStream.contains("High@4.2"))
+        XCTAssertTrue(item.plannedStream.contains("1920 × 1080"))
+        XCTAssertTrue(item.plannedStream.hasSuffix(" · Copy"))
         item.output.h264Profile = "Main"
         item.output.h264Level = "4.1"
         XCTAssertTrue(item.plannedStream.contains("Main@4.1"))
-        XCTAssertTrue(other.plannedStream.contains("High@4.2"))
+        XCTAssertTrue(other.plannedStream.hasSuffix(" · Copy"))
         item.output.preset = .hdHQHEVC
         XCTAssertFalse(item.showsAVCOptions)
         XCTAssertTrue(item.plannedStream.contains("HEVC HQ"))

@@ -31,9 +31,6 @@ struct MiFlicksApp: App {
                 Button("Add Files…") { workspace.chooseFiles() }
                     .keyboardShortcut("o")
                     .disabled(workspace.isEncoding)
-                Button("Add F1 Sample") { workspace.stage([.film]) }
-                    .keyboardShortcut("o", modifiers: [.command, .shift])
-                    .disabled(workspace.isEncoding)
                 Button("Add TV Sample") { workspace.stage([.episode]) }
                     .disabled(workspace.isEncoding)
             }
@@ -220,6 +217,10 @@ extension Workspace {
                 switch result {
                 case .success(var info):
                     info.keepFileFields(from: baseline)
+                    // A title-only match should not erase people already embedded in this file.
+                    for (role, names) in baseline.people where info.people[role]?.isEmpty != false {
+                        info.people[role] = names
+                    }
                     item.metadata = info
                 case .failure(let error):
                     item.lookupMessage = error.localizedDescription

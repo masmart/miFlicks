@@ -24,24 +24,24 @@ struct TracksInspector: View {
                     InspectorSection(item.original.video?.name ?? "Video Track") {
                         Readout(label: "Input", value: item.original.stream)
                         Readout(label: "Output", value: item.plannedStream)
-                        if let video = item.original.video, item.showsAVCOptions {
+                        if item.showsAVCOptions {
                             FormRow(label: "H.264 Profile") {
                                 Choice(label: "H.264 Profile", value: Binding(
-                                    get: { item.output.profile },
-                                    set: { item.output.h264Profile = $0 }
+                                    get: { item.output.h264Profile ?? "Automatic" },
+                                    set: { item.output.h264Profile = $0 == "Automatic" ? nil : $0 }
                                 ), options: OutputOptions.profiles)
                             }
                             FormRow(label: "H.264 Level") {
                                 Choice(label: "H.264 Level", value: Binding(
-                                    get: { item.output.level(for: video) },
-                                    set: { item.output.h264Level = $0 }
+                                    get: { item.output.h264Level ?? "Automatic" },
+                                    set: { item.output.h264Level = $0 == "Automatic" ? nil : $0 }
                                 ), options: OutputOptions.levels)
                             }
                         }
                     }
                     ForEach($item.tracks) { $track in
                         let id = track.id
-                        TrackSection(track: $track, siblings: item.tracks, copyAudio: item.output.preset == .metadata) {
+                        TrackSection(track: $track, siblings: item.tracks, copyAudio: item.output.copiesAudio(track)) {
                             item.removeTrack(id: id)
                         }
                         .id(id)

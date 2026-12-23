@@ -3,7 +3,7 @@ import ImageIO
 import UniformTypeIdentifiers
 
 struct ExportResult: Equatable {
-    let url: URL
+    var url: URL
     var warnings: [String] = []
     var sourceTrashed = false
     var addedToTV = false
@@ -32,13 +32,15 @@ enum M4VEncoder {
         guard try job.source.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
             throw ExportFailure("The video is no longer available. Add it again from Finder.")
         }
+        try manager.createDirectory(at: folder, withIntermediateDirectories: true)
         let scratch = manager.temporaryDirectory.appendingPathComponent("miFlicks-\(UUID().uuidString)", isDirectory: true)
         try manager.createDirectory(at: scratch, withIntermediateDirectories: false)
         defer { try? manager.removeItem(at: scratch) }
 
         let target = scratch.appendingPathComponent("output.m4v")
         let tags = scratch.appendingPathComponent("metadata.txt")
-        try job.metadataDocument().write(to: tags, atomically: true, encoding: .utf8)
+        let movieTags = try AppleMovieTags(job.metadata)
+        try job.metadataDocument(reservation: movieTags.reservation).write(to: tags, atomically: true, encoding: .utf8)
         var warnings: [String] = []
         if job.inspectionFailed {
             warnings.append("Source inspection failed. All available audio was included. Check chapters and subtitles.")
@@ -55,10 +57,24 @@ enum M4VEncoder {
             warnings.append("The selected poster was unavailable. The video was saved without it.")
         }
 
-        let args = try job.arguments(tags: tags, cover: cover, target: target)
+        var plan = job
+        if job.inspectionFailed || job.video == nil {
+            // Read only stream headers on formats AVFoundation cannot inspect.
+            // A missing header leaves the normal transcode fallback in place.
+            let probe = scratch.appendingPathComponent("streams.txt")
+            let options = ["-hide_banner", "-nostdin", "-loglevel", "error", "-n",
+                           "-protocol_whitelist", "fd", "-i", "fd:", "-map", "0:V:0", "-map", "0:a?",
+                           "-c", "copy", "-t", "0", "-f", "framecrc", probe.path]
+            try? await EncoderProcess().run(tool: tool, source: job.source, arguments: options,
+                                            durationMS: nil, scratch: scratch, progress: { _ in })
+            try Task.checkCancellation()
+            if let headers = try? String(contentsOf: probe, encoding: .utf8) { plan.applyStreamHeaders(headers) }
+        }
+        let args = try plan.arguments(tags: tags, cover: cover, target: target)
         try await EncoderProcess().run(tool: tool, source: job.source, arguments: args,
                                        durationMS: job.durationMS, scratch: scratch, progress: progress)
         try Task.checkCancellation()
+        try movieTags.install(in: target)
         let quality = try await M4VFile.validate(target, largeFile: job.largeFile)
         let name = M4VFile.name(job.exportTitle, quality: quality)
         let url = try M4VFile.publish(target, in: folder, filename: name)

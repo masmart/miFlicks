@@ -72,7 +72,25 @@ final class CatalogTests: XCTestCase {
         XCTAssertEqual(info.genre, "Drama")
         XCTAssertEqual(info.contentRating, "PG")
         XCTAssertEqual(info.images.count, 2)
-        XCTAssertEqual(info.artwork, .remote(URL(string: "https://image.tmdb.org/t/p/w500/poster.jpg")!))
+        XCTAssertEqual(info.artwork, .remote(URL(string: "https://image.tmdb.org/t/p/w780/wide.jpg")!))
+        var customized = info
+        customized.artwork = .remote(URL(string: "https://image.tmdb.org/t/p/w500/poster.jpg")!)
+        let again = try await catalog.resolve(hit, language: .persian, number: nil, previous: customized)
+        XCTAssertEqual(again.artwork, customized.artwork)
+    }
+
+    func testMissingBackdropFallsBackToPortraitPoster() async throws {
+        let http = CatalogHTTP { request in
+            let payload = request.url?.path == "/3/search/movie"
+                ? #"{"results":[{"id":7,"title":"Film"}]}"#
+                : #"{"id":7,"title":"Film","backdrop_path":null,"poster_path":"/portrait.jpg"}"#
+            return (Data(payload.utf8), 200)
+        }
+        let catalog = Catalog(credentials: CatalogCredentials(tmdbToken: "sample", tvdbKey: ""), http: http)
+        let hits = try await catalog.search(CatalogQuery(text: "Film", kind: .movie, language: .english))
+        let info = try await catalog.resolve(XCTUnwrap(hits.first), language: .english,
+                                             number: nil, previous: Metadata(name: "Film"))
+        XCTAssertEqual(info.artwork, .remote(URL(string: "https://image.tmdb.org/t/p/w500/portrait.jpg")!))
     }
 
     func testMovieYearDisambiguationAndPrivacy() async throws {

@@ -35,7 +35,7 @@ struct FileStamp: Equatable {
 /// Post-export failures are warnings on an existing M4V, never a request to
 /// re-encode or overwrite it.
 struct ExportActions {
-    var addToTV: (URL) async throws -> Void = TVLibrary.add
+    var addToTV: (URL) async throws -> URL? = TVLibrary.add
     var moveToTrash: (URL) throws -> Void = { url in
         try FileManager.default.trashItem(at: url, resultingItemURL: nil)
     }
@@ -47,12 +47,34 @@ struct ExportActions {
             result.warnings.append("Could not verify the saved file. No post-export actions were taken.")
             return result
         }
-        if job.output.sendToTV && !Task.isCancelled {
+        var saved = published
+        if job.output.sendToTV {
             do {
-                try await addToTV(export.url)
+                try Task.checkCancellation()
+                let location = try await addToTV(export.url)
                 result.addedToTV = true
+                guard let location, let imported = FileStamp(location) else {
+                    throw ExportFailure("The TV library file could not be located.")
+                }
+                if !published.sameFile(as: imported) {
+                    // Never unlink the only playable file if TV has "Copy files" off.
+                    // Validate the copy and both identities before removing our staging file.
+                    try await M4VFile.validate(location, largeFile: job.largeFile)
+                    try Task.checkCancellation()
+                    guard FileStamp(location) == imported, FileStamp(export.url) == published,
+                          job.sourceStamp?.sameFile(as: imported) != true,
+                          location.standardizedFileURL != export.url.standardizedFileURL else {
+                        throw ExportFailure("The TV library file changed during import.")
+                    }
+                    try FileManager.default.removeItem(at: export.url)
+                    result.url = location
+                    saved = imported
+                }
             } catch {
-                result.warnings.append("TV import could not be confirmed. \(error.localizedDescription)")
+                let status = result.addedToTV ? "TV accepted the video, but cleanup was skipped." : "TV import could not be confirmed."
+                result.warnings.append("\(status) \(error.localizedDescription) M4V kept at \(export.url.path)")
+                if job.output.deleteSource { result.warnings.append("The original was kept.") }
+                return result
             }
         }
         guard job.output.deleteSource else { return result }
@@ -66,9 +88,9 @@ struct ExportActions {
         }
         do {
             // Validate at the final destination too, including cross-volume copies.
-            try await M4VFile.validate(export.url, largeFile: job.largeFile)
-            guard let original = job.sourceStamp, !original.sameFile(as: published),
-                  FileStamp(export.url) == published, FileStamp(job.source) == original else {
+            try await M4VFile.validate(result.url, largeFile: job.largeFile)
+            guard let original = job.sourceStamp, !original.sameFile(as: saved),
+                  FileStamp(result.url) == saved, FileStamp(job.source) == original else {
                 result.warnings.append("Source kept because a file changed or its identity could not be verified.")
                 return result
             }
