@@ -122,7 +122,8 @@ final class EncodingTests: XCTestCase {
     }
 
     func testEncodeFixturesWithRealHelper() async throws {
-        try XCTSkipIf(M4VEncoder.tool == nil, "Install FFmpeg before building to run encoder integration tests")
+        let tool = try XCTUnwrap(M4VEncoder.tool, "The app must include its own encoder")
+        XCTAssertEqual(tool.deletingLastPathComponent(), Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers", isDirectory: true))
         let directory = try temporaryFolder()
         var expectedNames = Set<String>()
         for ext in ["mkv", "mp4"] {

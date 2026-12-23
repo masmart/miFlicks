@@ -389,16 +389,22 @@
 			buildActionMask = 2147483647;
 			files = ();
 			inputPaths = (
-				"$(SRCROOT)/Tools/embed-encoder.py",
+				"$(SRCROOT)/Tools/embed-encoder.sh",
 				"$(SRCROOT)/Tools/Encoder.entitlements",
+				"$(SRCROOT)/Tools/FFmpeg/ffmpeg-arm64.gz",
+				"$(SRCROOT)/Tools/FFmpeg/ffmpeg-x86_64.gz",
+				"$(SRCROOT)/Tools/FFmpeg/NOTICE.txt",
+				"$(SRCROOT)/Tools/FFmpeg/GPL-3.0.txt",
 			);
 			name = "Embed M4V encoder";
 			outputPaths = (
-				"$(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Helpers",
+				"$(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Helpers/ffmpeg",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/FFmpeg-Notice.txt",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/FFmpeg-GPL-3.0.txt",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "/usr/bin/python3 -B \"$SCRIPT_INPUT_FILE_0\"";
+			shellScript = "/bin/sh \"$SCRIPT_INPUT_FILE_0\"";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -512,8 +518,6 @@
 				CURRENT_PROJECT_VERSION = 1;
 				PRODUCT_BUNDLE_IDENTIFIER = app.miflicks.desktop;
 				ENABLE_PREVIEWS = YES;
-				// The embed phase discovers its library inputs and outputs via otool.
-				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.video";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -538,8 +542,6 @@
 				CURRENT_PROJECT_VERSION = 1;
 				PRODUCT_BUNDLE_IDENTIFIER = app.miflicks.desktop;
 				ENABLE_PREVIEWS = YES;
-				// The embed phase discovers its library inputs and outputs via otool.
-				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.video";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

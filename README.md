@@ -4,7 +4,7 @@ Native SwiftUI and AppKit video queue for macOS. Identify movies and episodes, e
 
 ## Run
 
-For encoding, install FFmpeg 7 or later **before building**. On a Mac with Homebrew, run `brew install ffmpeg`. Rebuild after installing or upgrading it. The Xcode build embeds the local executable and its libraries. A build without FFmpeg can still import and edit videos.
+A normal Git clone includes the encoder for both Apple Silicon and Intel Macs. Xcode can build and run the encoder offline. No separate FFmpeg installation, Homebrew, package manager or first-launch download is required. Online catalog and artwork requests still use the network.
 
 1. Open `miFlicks.xcodeproj` in Xcode 16 or later on macOS 14 or later. Select **miFlicks → My Mac** and press **⌘R**.
 2. Drop a video into the queue or use **⌘O**. Open **Metadata** with **⌘2**. The Name and Show magnifiers use the configured providers. With no keys configured, the US Apple catalog is available in English. You can try it without keys using **⇧⌘O** to load the F1 sample, then opening the Name magnifier.
@@ -105,9 +105,13 @@ The queue is session-only. Removing an item leaves the original and completed ou
 | Inspectors | `miFlicks/Inspector` contains settings, metadata, chapter and track panels, plus both lookup popovers. |
 | Tests | `Tests` includes offline request fixtures, routing, parsing, identity matching, artwork, queue state and layout checks. |
 
-The **Embed M4V encoder** build phase looks for `/opt/homebrew/bin/ffmpeg` and `/usr/local/bin/ffmpeg`. Supply a trusted local executable with the build setting `MIFLICKS_FFMPEG=/absolute/path/to/ffmpeg` if needed. The helper requires the fd protocol and libx264, libx265, AAC and mov_text encoders. Its architecture must match the target Mac. The build signs the embedded copy with sandbox inheritance and leaves the installation untouched. No third-party binaries are checked in.
+### Bundled encoder
 
-The integration test converts both fixture formats, checks chapter, poster and track data, and verifies that the inputs are unchanged. It skips if the tool was absent at build time.
+The **Embed M4V encoder** phase uses the two compressed FFmpeg 9.1 executables in `Tools/FFmpeg` (about 63 MB for the pair). It selects the slices requested by Xcode, verifies the SHA-256 of each extracted binary and uses `lipo` for universal builds. The helper is signed with sandbox inheritance and installed only inside the built app at `Contents/Helpers/ffmpeg`. A missing or corrupt asset fails the build. Restore the original files from Git and rebuild if that happens. When upgrading from an old local build, **Product → Clean Build Folder** removes any obsolete libraries from the build directory.
+
+[Encoder provenance, releases and checksums](Tools/FFmpeg/NOTICE.txt) and the [GPL license](Tools/FFmpeg/GPL-3.0.txt) are also copied into the app's Resources folder. For updates, verify each upstream ZIP against its published SHA-256, check the executable signature and system library dependencies, and gzip the original executable with `gzip -n -c`. Update the executable hashes in `Tools/embed-encoder.sh` and the notice together. Keep the corresponding sources and licensing information with any redistribution.
+
+The integration test requires the bundled helper and converts both fixture formats using every preset. It checks M4V output, chapter, poster and track data, and verifies that the inputs are unchanged.
 
 For the offline tests, use **⌘U** or run this command with Xcode selected.
 

@@ -1,0 +1,31 @@
+FFmpeg 9.1 for miFlicks
+Copyright the FFmpeg developers and contributors.
+https://ffmpeg.org/
+
+miFlicks invokes FFmpeg as a separate program. These macOS builds include
+the x264 and x265 encoders. The FFmpeg license is included in the app as
+FFmpeg-GPL-3.0.txt. For the component list and build options, see the
+helper's -buildconf and -L output.
+
+The private project contains the gzip-compressed, unmodified executables
+from Martin Riedl's 9.1 release builds. Xcode checks the extracted bytes
+against their SHA-256 digests, combines the requested architectures and
+re-signs the helper for sandbox inheritance.
+
+Apple Silicon • arm64
+https://ffmpeg.martin-riedl.de/info/detail/macos/arm64/1795207104_9.1
+https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1/ffmpeg.zip
+Archive SHA-256     1f66e9a690a7f1c9e60b012379f8869c11818d1797f45b21dbb2f2564ba61ae1
+Executable SHA-256  bc18dd239c4e699e080f0d92d3707004a160da54e12f8d4946e4145080143d40
+
+Intel • x86_64
+https://ffmpeg.martin-riedl.de/info/detail/macos/amd64/1795212433_9.1
+https://ffmpeg.martin-riedl.de/download/macos/amd64/1795212433_9.1/ffmpeg.zip
+Archive SHA-256     35b3d82cccc2c1d644d49d15f5e57eb913a08ef68f798042c90eecec62c51f1e
+Executable SHA-256  1d6e304464619a50c36dfc9a6a2f08bc124cef7f7901fa66158b9d5df1da9be2
+
+Upstream source and build information
+https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz
+https://ffmpeg.martin-riedl.de/
+https://code.videolan.org/videolan/x264
+https://bitbucket.org/multicoreware/x265_git/

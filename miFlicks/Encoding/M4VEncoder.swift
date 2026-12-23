@@ -13,7 +13,7 @@ enum M4VEncoder {
         return FileManager.default.isExecutableFile(atPath: url.path) ? url : nil
     }
 
-    static let missingTool = "Install FFmpeg 7 or later with “brew install ffmpeg”, then rebuild miFlicks in Xcode."
+    static let missingTool = "The built-in encoder is missing or damaged. Rebuild miFlicks from a complete checkout or reinstall the app."
 
     static func encode(_ job: EncodingPlan, in folder: URL,
                        progress: @escaping @Sendable (Double) -> Void) async throws -> ExportResult {
