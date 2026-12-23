@@ -29,15 +29,91 @@ struct FileStamp: Equatable {
     func sameFile(as other: FileStamp) -> Bool {
         device == other.device && inode == other.inode
     }
+
+    /// Fast-start movies can have a playable header before all media bytes
+    /// arrive. A preallocated copy can even have the right length already.
+    func matchesCopy(_ copy: FileStamp, at destination: URL, of export: URL) throws -> Bool {
+        guard size > 0, size == copy.size else { return false }
+        let input = try FileHandle(forReadingFrom: export)
+        defer { try? input.close() }
+        let output = try FileHandle(forReadingFrom: destination)
+        defer { try? output.close() }
+        var remaining = size
+        while remaining > 0 {
+            try Task.checkCancellation()
+            let count = Int(min(remaining, 1024 * 1024))
+            let matches = try autoreleasepool {
+                guard let bytes = try input.read(upToCount: count), bytes.count == count else { return false }
+                return try output.read(upToCount: count) == bytes
+            }
+            guard matches else { return false }
+            remaining -= off_t(count)
+        }
+        return true
+    }
 }
 
 /// Both opt-in actions run while the input and destination grants are held.
 /// Post-export failures are warnings on an existing M4V, never a request to
 /// re-encode or overwrite it.
 struct ExportActions {
-    var addToTV: (URL) async throws -> URL? = TVLibrary.add
+    var addToTV: (URL) async throws -> TVLibrary.Track = TVLibrary.add
     var moveToTrash: (URL) throws -> Void = { url in
         try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+    }
+    var tvPollAttempts = 21
+    var tvPollInterval: Duration = .seconds(1)
+
+    private func verifiedFile(for track: TVLibrary.Track, export: URL, published: FileStamp,
+                              source: FileStamp?) async throws -> (URL, FileStamp) {
+        let deadline = ContinuousClock.now + .seconds(30)
+        var reason = "TV has not reported a local file for the imported track."
+        var mismatched: FileStamp?
+        for attempt in 0..<tvPollAttempts {
+            if attempt > 0 { try await Task.sleep(for: tvPollInterval) }
+            try Task.checkCancellation()
+            guard ContinuousClock.now < deadline else { break }
+            guard FileStamp(export) == published else {
+                throw ExportFailure("The exported file changed while TV was importing it.")
+            }
+            do {
+                guard let url = try await track.location() else {
+                    reason = "TV has not reported a local file for the imported track."
+                    continue
+                }
+                try Task.checkCancellation()
+                let access = url.startAccessingSecurityScopedResource()
+                defer { if access { url.stopAccessingSecurityScopedResource() } }
+                guard let stamp = FileStamp(url) else {
+                    reason = "TV reported \(url.path), but miFlicks could not access it."
+                    continue
+                }
+                if stamp == published { return (url, stamp) }
+                guard !stamp.sameFile(as: published), source?.sameFile(as: stamp) != true,
+                      url.standardizedFileURL != export.standardizedFileURL else {
+                    reason = "TV returned a changed file or the original input."
+                    continue
+                }
+                // Avoid rereading a large stalled copy until its size or timestamp changes.
+                guard stamp != mismatched, try published.matchesCopy(stamp, at: url, of: export) else {
+                    mismatched = stamp
+                    reason = "The TV copy at \(url.path) is incomplete or differs from the export."
+                    continue
+                }
+                guard FileStamp(url) == stamp else {
+                    reason = "The TV copy was still changing."
+                    continue
+                }
+                return (url, stamp)
+            } catch let error as TVLibrary.PermissionDenied {
+                throw error
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                reason = error.localizedDescription
+            }
+        }
+        throw ExportFailure(reason)
     }
 
     func finish(_ export: ExportResult, job: EncodingPlan) async -> ExportResult {
@@ -48,24 +124,23 @@ struct ExportActions {
             return result
         }
         var saved = published
+        var granted: URL?
+        defer { granted?.stopAccessingSecurityScopedResource() }
         if job.output.sendToTV {
             do {
                 try Task.checkCancellation()
-                let location = try await addToTV(export.url)
+                let track = try await addToTV(export.url)
                 result.addedToTV = true
-                guard let location, let imported = FileStamp(location) else {
-                    throw ExportFailure("The TV library file could not be located.")
+                let (location, imported) = try await verifiedFile(for: track, export: export.url,
+                                                                  published: published, source: job.sourceStamp)
+                if location.startAccessingSecurityScopedResource() { granted = location }
+                try Task.checkCancellation()
+                guard FileStamp(location) == imported, FileStamp(export.url) == published else {
+                    throw ExportFailure("A file changed during TV import.")
                 }
                 if !published.sameFile(as: imported) {
-                    // Never unlink the only playable file if TV has "Copy files" off.
-                    // Validate the copy and both identities before removing our staging file.
-                    try await M4VFile.validate(location, largeFile: job.largeFile)
-                    try Task.checkCancellation()
-                    guard FileStamp(location) == imported, FileStamp(export.url) == published,
-                          job.sourceStamp?.sameFile(as: imported) != true,
-                          location.standardizedFileURL != export.url.standardizedFileURL else {
-                        throw ExportFailure("The TV library file changed during import.")
-                    }
+                    // The exported M4V was validated before publication. Only an
+                    // identical, independent copy may replace it as the final file.
                     try FileManager.default.removeItem(at: export.url)
                     result.url = location
                     saved = imported

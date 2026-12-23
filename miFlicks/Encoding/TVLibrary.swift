@@ -5,21 +5,46 @@ import Carbon
 /// wouldn't tell us whether the library accepted it.
 enum TVLibrary {
     static let bundleID = "com.apple.TV"
+    private static let locationID: OSType = 0x704c6f63 // pLoc
 
-    static func add(_ url: URL) async throws -> URL? {
+    /// Only the read operation can be repeated after a successful Add.
+    struct Track {
+        let location: () async throws -> URL?
+    }
+
+    struct PermissionDenied: LocalizedError {
+        var errorDescription: String? {
+            "Allow miFlicks to control TV in System Settings → Privacy & Security → Automation."
+        }
+    }
+
+    static func add(_ url: URL) async throws -> Track {
         try Task.checkCancellation()
         try await launchIfNeeded()
         try Task.checkCancellation()
-        // TV may copy a large video before replying. Never block AppKit or
-        // Swift's cooperative executor while waiting for the response.
-        return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<URL?, Error>) in
+        return try await importFile(url) { event, timeout in
+            try event.sendEvent(options: [.waitForReply, .canInteract], timeout: timeout)
+        }
+    }
+
+    typealias Send = (NSAppleEventDescriptor, TimeInterval) throws -> NSAppleEventDescriptor
+
+    static func importFile(_ url: URL, send: @escaping Send) async throws -> Track {
+        let track = try await background {
+            try confirm(send(addEvent(for: url), 600))
+        }
+        return Track {
+            try await background { try location(of: track, send: send) }
+        }
+    }
+
+    // TV can take minutes to copy an export. Keep synchronous Apple events
+    // off both the main thread and Swift's cooperative executor.
+    private static func background<T>(_ work: @escaping () throws -> T) async throws -> T {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<T, Error>) in
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
-                    let reply = try addEvent(for: url).sendEvent(options: [.waitForReply, .canInteract], timeout: 600)
-                    let track = try confirm(reply)
-                    // A confirmed import may be a reference or a copy. Query
-                    // the very track returned by TV, never a title search.
-                    continuation.resume(returning: try? location(of: track))
+                    continuation.resume(returning: try work())
                 } catch {
                     continuation.resume(throwing: failure(code: (error as NSError).code, fallback: error))
                 }
@@ -54,24 +79,33 @@ enum TVLibrary {
         return event
     }
 
-    static func confirm(_ reply: NSAppleEventDescriptor) throws -> NSAppleEventDescriptor {
+    private static func value(in reply: NSAppleEventDescriptor) throws -> NSAppleEventDescriptor? {
         if let number = reply.paramDescriptor(forKeyword: AEKeyword(keyErrorNumber))?.int32Value, number != 0 {
             let message = reply.paramDescriptor(forKeyword: AEKeyword(keyErrorString))?.stringValue
             throw failure(code: Int(number), fallback: ExportFailure(message ?? "TV returned error \(number)."))
         }
-        let result = reply.paramDescriptor(forKeyword: AEKeyword(keyDirectObject))
-        let track = result?.descriptorType == typeAEList ? result?.atIndex(1) : result
-        guard let track, track.descriptorType == typeObjectSpecifier else {
+        var result = reply.paramDescriptor(forKeyword: AEKeyword(keyDirectObject))
+        // A single import must be unambiguous. TV can wrap a property in a list too.
+        while let list = result, list.descriptorType == typeAEList {
+            guard list.numberOfItems == 1 else { return nil }
+            result = list.atIndex(1)
+        }
+        return result
+    }
+
+    static func confirm(_ reply: NSAppleEventDescriptor) throws -> NSAppleEventDescriptor {
+        guard let track = try value(in: reply), track.descriptorType == typeObjectSpecifier else {
             throw ExportFailure("TV did not confirm the import. Check your TV library before importing manually.")
         }
         return track
     }
 
-    static func locationEvent(for track: NSAppleEventDescriptor) throws -> NSAppleEventDescriptor {
+    static func locationEvent(for track: NSAppleEventDescriptor,
+                              propertyID: OSType = locationID) throws -> NSAppleEventDescriptor {
         let property = NSAppleEventDescriptor.record()
         property.setDescriptor(NSAppleEventDescriptor(typeCode: OSType(typeProperty)), forKeyword: AEKeyword(keyAEDesiredClass))
         property.setDescriptor(NSAppleEventDescriptor(enumCode: OSType(formPropertyID)), forKeyword: AEKeyword(keyAEKeyForm))
-        property.setDescriptor(NSAppleEventDescriptor(typeCode: 0x704c6f63), forKeyword: AEKeyword(keyAEKeyData)) // pLoc
+        property.setDescriptor(NSAppleEventDescriptor(typeCode: propertyID), forKeyword: AEKeyword(keyAEKeyData))
         property.setDescriptor(track, forKeyword: AEKeyword(keyAEContainer))
         guard let reference = property.coerce(toDescriptorType: DescType(typeObjectSpecifier)) else {
             throw ExportFailure("Cannot resolve the TV track reference.")
@@ -84,16 +118,62 @@ enum TVLibrary {
         return event
     }
 
-    private static func location(of track: NSAppleEventDescriptor) throws -> URL? {
-        let reply = try locationEvent(for: track).sendEvent(options: [.waitForReply], timeout: 30)
-        let value = reply.paramDescriptor(forKeyword: AEKeyword(keyDirectObject))
-        return value?.fileURLValue ?? value?.coerce(toDescriptorType: DescType(typeFileURL))?.fileURLValue
+    // TV.sdef declares Add's result as a generic track, but pLoc belongs
+    // to file tracks. Only specialize a unique ID in the original container.
+    // A numeric playlist index could refer to a different file after filtering.
+    private static func fileTrack(_ track: NSAppleEventDescriptor) -> NSAppleEventDescriptor? {
+        guard track.forKeyword(AEKeyword(keyAEDesiredClass))?.typeCodeValue == 0x6354726b, // cTrk
+              track.forKeyword(AEKeyword(keyAEKeyForm))?.enumCodeValue == OSType(formUniqueID),
+              track.forKeyword(AEKeyword(keyAEKeyData)) != nil,
+              let record = track.coerce(toDescriptorType: DescType(typeAERecord)) else { return nil }
+        record.setDescriptor(NSAppleEventDescriptor(typeCode: 0x63466c54), // cFlT
+                             forKeyword: AEKeyword(keyAEDesiredClass))
+        return record.coerce(toDescriptorType: DescType(typeObjectSpecifier))
+    }
+
+    private static func location(of track: NSAppleEventDescriptor, send: Send) throws -> URL? {
+        // Some TV versions expose location only in the track's properties.
+        // All reads stay tied to the returned object, even for duplicate titles.
+        var queries = [(track, locationID)]
+        if let file = fileTrack(track) { queries.append((file, locationID)) }
+        queries.append((track, OSType(pProperties)))
+        var lastError: Error?
+        for (reference, property) in queries {
+            do {
+                let reply = try send(locationEvent(for: reference, propertyID: property), 3)
+                guard let result = try value(in: reply) else { continue }
+                let descriptor = property == locationID ? result : result.forKeyword(AEKeyword(locationID))
+                if let descriptor, let url = fileURL(from: descriptor) { return url }
+            } catch {
+                let code = (error as NSError).code
+                let reason = failure(code: code, fallback: error)
+                if reason is PermissionDenied || code == -1712 { throw reason }
+                lastError = reason
+            }
+        }
+        if let lastError { throw lastError }
+        return nil
+    }
+
+    static func fileURL(from value: NSAppleEventDescriptor) -> URL? {
+        let url: URL?
+        switch value.descriptorType {
+        case DescType(typeUnicodeText), DescType(typeUTF8Text), DescType(typeChar):
+            guard let text = value.stringValue else { return nil }
+            url = text.hasPrefix("/") ? URL(fileURLWithPath: text) : URL(string: text)
+        default:
+            url = value.fileURLValue ?? value.coerce(toDescriptorType: DescType(typeFileURL))?.fileURLValue
+        }
+        guard let url, url.isFileURL, url.path.hasPrefix("/"),
+              url.host == nil || url.host == "" || url.host == "localhost" else { return nil }
+        // Resolve file-ID URLs before lstat. Preserve the sandbox grant on ordinary URLs.
+        return (url as NSURL).isFileReferenceURL() ? (url as NSURL).filePathURL : url
     }
 
     private static func failure(code: Int, fallback: Error) -> Error {
         switch code {
         case -1743, -1744, -10004:
-            return ExportFailure("Allow miFlicks to control TV in System Settings → Privacy & Security → Automation.")
+            return PermissionDenied()
         case -1712:
             return ExportFailure("TV took too long to reply. Check your TV library before importing manually.")
         default:
