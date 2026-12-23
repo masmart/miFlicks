@@ -64,3 +64,12 @@ jobs:
           path: dist/*.dmg
           if-no-files-found: error
           compression-level: 0
+
+  release:
+    needs: package
+    permissions:
+      contents: write
+      actions: read
+    uses: ./.github/workflows/publish-release.yml
+    with:
+      run_id: ${{ github.run_id }}

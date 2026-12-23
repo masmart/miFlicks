@@ -1,0 +1,76 @@
+name: Publish miFlicks release
+run-name: Publish release from build ${{ inputs.run_id }}
+
+# Called after every successful DMG build. It can also publish an earlier build.
+on:
+  workflow_call:
+    inputs:
+      run_id:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Run ID of a successful "Build miFlicks DMG" run
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ inputs.run_id }}
+    steps:
+      - name: Publish the tested DMG
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          # The app contains catalog credentials. Never publish it from a public repository.
+          test "$(gh api "repos/$GH_REPO" --jq .private)" = true
+
+          run=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID")
+          test "$(jq -r .path <<< "$run" | cut -d@ -f1)" = .github/workflows/build-dmg.yml
+          test "$(jq -r .head_branch <<< "$run")" = main
+          if [ "$RUN_ID" != "$GITHUB_RUN_ID" ]; then
+            test "$(jq -r .conclusion <<< "$run")" = success
+          fi
+          commit=$(jq -r .head_sha <<< "$run")
+
+          artifact=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/artifacts" \
+            --jq '[.artifacts[] | select(.expired | not)] | sort_by(.created_at) | last | .id')
+          gh api "repos/$GH_REPO/actions/artifacts/$artifact/zip" > artifact.zip
+          unzip -q artifact.zip -d dist
+          cd dist
+          files=(*.dmg)
+          test "${#files[@]}" = 1
+          dmg=${files[0]}
+          [[ "$dmg" =~ ^miFlicks-([0-9]+\.[0-9]+\.[0-9]+)-build([0-9]+)-universal\.dmg$ ]]
+          version=${BASH_REMATCH[1]} build=${BASH_REMATCH[2]} tag="v${BASH_REMATCH[1]}"
+          sha256sum "$dmg" | tee "$dmg.sha256"
+
+          previous=$(gh api "repos/$GH_REPO/releases?per_page=1" --jq '.[0].tag_name // empty')
+          {
+            echo "Universal app for Apple Silicon and Intel Macs running macOS 14 or later (build $build)."
+            if [ -n "$previous" ]; then
+              printf '\n### Changes since %s\n\n' "$previous"
+              gh api "repos/$GH_REPO/compare/$previous...$commit" \
+                --jq '.commits | reverse | .[] | "- " + (.commit.message | split("\n")[0])'
+            fi
+            printf '\n### Install\n\nOpen the disk image and drag **miFlicks** onto **Applications**.\n'
+            printf 'This build is not notarized by Apple. If macOS blocks it, review [Apple guidance](https://support.apple.com/en-us/102445).\n'
+            printf '\n**Keep this build private.** It contains the catalog configuration.\n'
+            printf '\n### SHA-256\n\n    %s\n' "$(cat "$dmg.sha256")"
+          } > ../notes.md
+          gh release create "$tag" "$dmg" "$dmg.sha256" --target "$commit" \
+            --title "miFlicks $version" --notes-file ../notes.md --latest
+          echo "Published [$tag]($GITHUB_SERVER_URL/$GH_REPO/releases/tag/$tag)" >> "$GITHUB_STEP_SUMMARY"
