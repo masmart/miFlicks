@@ -64,7 +64,7 @@ jobs:
             if [ -n "$previous" ]; then
               printf '\n### Changes since %s\n\n' "$previous"
               gh api "repos/$GH_REPO/compare/$previous...$commit" \
-                --jq '.commits | reverse | .[] | "- " + (.commit.message | split("\n")[0])'
+                --jq '.commits | reverse | .[] | select(.commit.message | startswith("Start version ") | not) | "- " + (.commit.message | split("\n")[0])'
             fi
             printf '\n### Install\n\nOpen the disk image and drag **miFlicks** onto **Applications**.\n'
             printf 'This build is not notarized by Apple. If macOS blocks it, review [Apple guidance](https://support.apple.com/en-us/102445).\n'

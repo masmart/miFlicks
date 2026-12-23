@@ -94,10 +94,11 @@ struct FormRow<Content: View>: View {
     let label: String
     var labelWidth: CGFloat = 102
     var top = false
+    var baseline = false
     @ViewBuilder var content: () -> Content
 
     var body: some View {
-        HStack(alignment: top ? .top : .center, spacing: 6) {
+        HStack(alignment: top ? .top : (baseline ? .firstTextBaseline : .center), spacing: 6) {
             Text(label)
                 .foregroundStyle(.primary.opacity(0.82))
                 .lineLimit(1).minimumScaleFactor(0.86)
@@ -133,12 +134,19 @@ struct MultiField: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        TextEditor(text: $value)
-            .scrollContentBackground(.hidden)
+        // TextEditor has no natural height. Size it from hidden text, then scroll past the limit.
+        Text(value + " ")
             .font(.system(size: 11.5))
-            .focused($focused)
-            .padding(.vertical, 3).padding(.horizontal, 1)
-            .frame(height: 76)
+            .padding(.vertical, 5).padding(.leading, 6).padding(.trailing, 20)
+            .frame(maxWidth: .infinity, minHeight: 76, maxHeight: 190, alignment: .topLeading)
+            .hidden()
+            .overlay {
+                TextEditor(text: $value)
+                    .scrollContentBackground(.hidden)
+                    .font(.system(size: 11.5))
+                    .focused($focused)
+                    .padding(.vertical, 3).padding(.horizontal, 1)
+            }
             .background(FieldSurface(focused: focused))
             .accessibilityLabel(label)
     }
@@ -273,8 +281,9 @@ struct Readout: View {
     var labelWidth: CGFloat = 102
 
     var body: some View {
-        FormRow(label: label, labelWidth: labelWidth) {
-            Text(value).lineLimit(1).truncationMode(.tail).help(value)
+        FormRow(label: label, labelWidth: labelWidth, baseline: true) {
+            Text(value).lineLimit(3).truncationMode(.tail).help(value)
+                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityLabel(label + " " + value)
         }
     }

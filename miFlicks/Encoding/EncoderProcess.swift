@@ -9,13 +9,13 @@ final class EncoderProcess: @unchecked Sendable {
     private var cancelled = false
 
     func run(tool: URL, source: URL, arguments: [String], durationMS: Int?, scratch: URL,
-             progress: @escaping @Sendable (Double) -> Void) async throws {
+             report: URL? = nil, progress: @escaping @Sendable (Double) -> Void) async throws {
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                 DispatchQueue.global(qos: .userInitiated).async { [self] in
                     do {
                         try execute(tool: tool, source: source, arguments: arguments,
-                                    durationMS: durationMS, scratch: scratch, progress: progress)
+                                    durationMS: durationMS, scratch: scratch, report: report, progress: progress)
                         continuation.resume()
                     } catch {
                         continuation.resume(throwing: error)
@@ -42,12 +42,13 @@ final class EncoderProcess: @unchecked Sendable {
     }
 
     private func execute(tool: URL, source: URL, arguments: [String], durationMS: Int?,
-                         scratch: URL, progress: (Double) -> Void) throws {
+                         scratch: URL, report: URL?, progress: (Double) -> Void) throws {
         let input = try FileHandle(forReadingFrom: source)
         defer { try? input.close() }
-        let log = scratch.appendingPathComponent("encoder-\(UUID().uuidString).log")
+        // Diagnostics are temporary unless the caller asks to read them.
+        let log = report ?? scratch.appendingPathComponent("encoder-\(UUID().uuidString).log")
         try Data().write(to: log, options: .withoutOverwriting)
-        defer { try? FileManager.default.removeItem(at: log) }
+        defer { if report == nil { try? FileManager.default.removeItem(at: log) } }
         let diagnostics = try FileHandle(forWritingTo: log)
         defer { try? diagnostics.close() }
         let pipe = Pipe()

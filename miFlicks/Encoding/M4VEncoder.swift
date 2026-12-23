@@ -70,6 +70,13 @@ enum M4VEncoder {
             try Task.checkCancellation()
             if let headers = try? String(contentsOf: probe, encoding: .utf8) { plan.applyStreamHeaders(headers) }
         }
+        if plan.convertsVideo {
+            plan.color = await color(of: job.source, tool: tool, scratch: scratch)
+            try Task.checkCancellation()
+            if plan.mapsToSDR {
+                warnings.append("HDR was converted to SDR for H.264. Choose an HEVC preset to keep HDR.")
+            }
+        }
         let args = try plan.arguments(tags: tags, cover: cover, target: target)
         try await EncoderProcess().run(tool: tool, source: job.source, arguments: args,
                                        durationMS: job.durationMS, scratch: scratch, progress: progress)
@@ -79,6 +86,17 @@ enum M4VEncoder {
         let name = M4VFile.name(job.exportTitle, quality: quality)
         let url = try M4VFile.publish(target, in: folder, filename: name)
         return await actions.finish(ExportResult(url: url, warnings: warnings), job: job)
+    }
+
+    static func color(of source: URL, tool: URL, scratch: URL) async -> VideoColor {
+        let report = scratch.appendingPathComponent("color-\(UUID().uuidString).txt")
+        defer { try? FileManager.default.removeItem(at: report) }
+        let options = ["-hide_banner", "-nostdin", "-protocol_whitelist", "fd", "-i", "fd:",
+                       "-map", "0:V:0", "-c", "copy", "-t", "0", "-f", "null", "-"]
+        try? await EncoderProcess().run(tool: tool, source: source, arguments: options, durationMS: nil,
+                                        scratch: scratch, report: report, progress: { _ in })
+        guard let data = try? Data(contentsOf: report) else { return VideoColor() }
+        return VideoColor(report: String(decoding: data, as: UTF8.self))
     }
 
     private static func artwork(_ selection: Metadata.Artwork, in folder: URL) async throws -> URL? {

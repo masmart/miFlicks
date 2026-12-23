@@ -1,5 +1,27 @@
 import Foundation
 
+/// Bit depth and dynamic range of the source, as reported by the encoder. Containers
+/// often omit them, so they are read from the stream itself before a conversion.
+struct VideoColor: Equatable {
+    /// smpte2084 for HDR10 and Dolby Vision, arib-std-b67 for HLG, nil for SDR.
+    var transfer: String?
+    var deep = false
+    /// Dolby Vision profile 5 has no HDR10 or SDR picture to fall back on.
+    var dolbyVisionOnly = false
+
+    init() {}
+
+    init(report: String) {
+        let lines = report.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+        guard let stream = lines.first(where: {
+            $0.hasPrefix("Stream #0:") && $0.contains("Video:") && !$0.contains("attached pic")
+        }) else { return }
+        transfer = ["smpte2084", "arib-std-b67"].first { stream.contains($0) }
+        deep = stream.range(of: #"(?:p|gray|p0)1[0246](?:le|be)"#, options: .regularExpression) != nil
+        dolbyVisionOnly = lines.contains { $0.hasPrefix("DOVI configuration record") && $0.contains("profile: 5,") }
+    }
+}
+
 /// A snapshot for one run. Only the local encoder receives the source URL.
 struct EncodingPlan {
     let source: URL
@@ -8,6 +30,7 @@ struct EncodingPlan {
     let exportTitle: String
     let output: OutputOptions
     private(set) var video: VideoStream?
+    var color = VideoColor()
     private var fallbackAudio: [String] = []
     let durationMS: Int?
     let metadata: Metadata
@@ -33,6 +56,18 @@ struct EncodingPlan {
         fastStart = item.fastStart
         largeFile = item.largeFile
     }
+
+    var convertsVideo: Bool {
+        guard let video else { return true }
+        return !output.copiesVideo(video)
+    }
+
+    private var targetsHEVC: Bool {
+        output.preset.codec(for: video ?? VideoStream(codec: "Unknown")) == "HEVC"
+    }
+
+    /// H.264 exports are 8-bit SDR. HEVC keeps the source's depth and HDR.
+    var mapsToSDR: Bool { convertsVideo && !targetsHEVC && color.transfer != nil }
 
     var hasBitmapSubtitles: Bool {
         tracks.contains { $0.enabled && $0.kind == .subtitle && $0.encoding == "Bitmap" }
@@ -78,8 +113,7 @@ struct EncodingPlan {
 
     private func videoOptions() throws -> [String] {
         let preset = output.preset
-        let codec = preset.codec(for: video ?? VideoStream(codec: "Unknown"))
-        let hevc = codec == "HEVC"
+        let hevc = targetsHEVC
         var args = ["-tag:v:0", hevc ? "hvc1" : "avc1"]
         if let video, output.copiesVideo(video) {
             return args + ["-c:v:0", "copy"]
@@ -88,12 +122,17 @@ struct EncodingPlan {
             throw ExportFailure("Update Metadata needs H.264 or HEVC video. Use Apple compatible to convert this source.")
         }
 
+        if color.dolbyVisionOnly {
+            throw ExportFailure("This Dolby Vision profile 5 video would lose its colors when converted. Use Apple compatible to copy it unchanged.")
+        }
+
         let hq = preset.rawValue.contains(" HQ")
         args += ["-c:v:0", hevc ? "libx265" : "libx264",
-                 "-pix_fmt:v:0", "yuv420p", "-preset:v:0", hq ? "slow" : "medium",
+                 "-pix_fmt:v:0", hevc && color.deep ? "yuv420p10le" : "yuv420p", "-preset:v:0", hq ? "slow" : "medium",
                  "-crf:v:0", hevc ? (hq ? "20" : "24") : (hq ? "17" : "20")]
         if hevc {
-            args += ["-x265-params:v:0", "log-level=error"]
+            // Dolby Vision data doesn't survive a conversion. The HDR10 or HLG picture does.
+            args += ["-x265-params:v:0", "log-level=error", "-dolbyvision:v:0", "0"]
         } else {
             args += ["-profile:v:0", output.profile.lowercased()]
             if let video, video.width > 0, video.height > 0 {
@@ -109,7 +148,14 @@ struct EncodingPlan {
         } else {
             ratio = "1"
         }
-        let filter = "scale=w='max(2,round(iw*\(ratio)/2)*2)':h='max(2,round(ih*\(ratio)/2)*2)'"
+        var filter = "scale=w='max(2,round(iw*\(ratio)/2)*2)':h='max(2,round(ih*\(ratio)/2)*2)'"
+        if mapsToSDR, let transfer = color.transfer {
+            // Convert to linear light, compress highlights, then encode as Rec. 709.
+            filter += ",zscale=tin=\(transfer):pin=bt2020:min=bt2020nc:rin=tv:t=linear:npl=100,format=gbrpf32le"
+                + ",zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p"
+                // Leftover mastering data would make players treat the result as HDR.
+                + ",sidedata=mode=delete"
+        }
         return args + ["-filter:v:0", filter]
     }
 

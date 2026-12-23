@@ -68,6 +68,8 @@ jobs:
           path: dist/*.dmg
           if-no-files-found: error
           compression-level: 0
+          # The published release keeps the DMG. This copy only carries it between jobs.
+          retention-days: 7
 
   release:
     needs: package
@@ -77,3 +79,26 @@ jobs:
     uses: ./.github/workflows/publish-release.yml
     with:
       run_id: ${{ github.run_id }}
+
+  # Local Xcode builds show the version in the project, so move it to the next one.
+  next-version:
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+      - name: Set the next version in the project
+        shell: bash
+        run: |
+          set -euo pipefail
+          next=$((GITHUB_RUN_NUMBER + 1))
+          sed -i -E "s/(MARKETING_VERSION = )[0-9.]+;/\10.1.$next;/; s/(CURRENT_PROJECT_VERSION = )[0-9]+;/\1$((next + 1));/" \
+            miFlicks.xcodeproj/project.pbxproj
+          test "$(grep -c "MARKETING_VERSION = 0.1.$next;" miFlicks.xcodeproj/project.pbxproj)" = 4
+          git config user.name github-actions
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git diff --quiet || { git commit -qam "Start version 0.1.$next" && git pull -q --rebase && git push; }

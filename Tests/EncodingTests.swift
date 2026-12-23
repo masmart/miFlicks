@@ -575,6 +575,61 @@ final class EncodingTests: XCTestCase {
         }
     }
 
+    func testColorReport() {
+        func color(_ stream: String, _ extra: String = "") -> VideoColor {
+            VideoColor(report: "Input #0, matroska\n  Stream #0:0: Video: mjpeg, yuvj420p (attached pic)\n  Stream #0:1: Video: \(stream)\n\(extra)")
+        }
+        let hdr = color("hevc (Main 10), yuv420p10le(tv, bt2020nc/bt2020/smpte2084, progressive), 3840x2160")
+        XCTAssertEqual(hdr.transfer, "smpte2084")
+        XCTAssertTrue(hdr.deep)
+        XCTAssertFalse(hdr.dolbyVisionOnly)
+        XCTAssertEqual(color("hevc, yuv420p10le(tv, bt2020nc/bt2020/arib-std-b67)").transfer, "arib-std-b67")
+        let sdr = color("h264 (High), yuv420p(tv, bt709, progressive), 1920x1080")
+        XCTAssertEqual(sdr, VideoColor())
+        XCTAssertTrue(color("hevc, yuv420p10le(tv)", "      DOVI configuration record: version: 1.0, profile: 5, level: 6, compatibility id: 0").dolbyVisionOnly)
+        XCTAssertFalse(color("hevc, yuv420p10le(tv)", "      DOVI configuration record: version: 1.0, profile: 8, level: 6, compatibility id: 1").dolbyVisionOnly)
+    }
+
+    func testConversionKeepsHDRInHEVCAndMapsItForH264() async throws {
+        let folder = try temporaryFolder()
+        let tool = try XCTUnwrap(M4VEncoder.tool)
+        let sample = try await localItem()
+        let fixture = try XCTUnwrap(sample.sourceURL)
+        for transfer in ["smpte2084", "arib-std-b67"] {
+            let url = folder.appendingPathComponent("HDR \(transfer).mkv")
+            let x265 = "log-level=error:colorprim=bt2020:transfer=\(transfer):colormatrix=bt2020nc:hdr10=1"
+                + ":master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,50):max-cll=1000,400"
+            try await EncoderProcess().run(tool: tool, source: fixture, arguments: [
+                "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=24:d=1",
+                "-c:v", "libx265", "-preset", "ultrafast", "-pix_fmt", "yuv420p10le", "-x265-params", x265, url.path
+            ], durationMS: nil, scratch: folder, progress: { _ in })
+            let source = await M4VEncoder.color(of: url, tool: tool, scratch: folder)
+            XCTAssertEqual(source.transfer, transfer)
+            XCTAssertTrue(source.deep)
+
+            let item = QueueItem(.placeholder(for: url.lastPathComponent))
+            item.sourceURL = url
+            item.install(await FileInspection.read(url))
+            // HQ presets always convert, even when the source codec already matches.
+            item.output.preset = .fullHDHQHEVC
+            let hevc = try await M4VEncoder.encode(XCTUnwrap(EncodingPlan(item)), in: folder) { _ in }
+            XCTAssertTrue(hevc.warnings.isEmpty, hevc.warnings.joined())
+            let kept = await M4VEncoder.color(of: hevc.url, tool: tool, scratch: folder)
+            XCTAssertEqual(kept, source)
+            item.output.preset = .fullHD
+            let avc = try await M4VEncoder.encode(XCTUnwrap(EncodingPlan(item)), in: folder) { _ in }
+            XCTAssertTrue(avc.warnings.first?.contains("SDR") == true)
+            let mapped = await M4VEncoder.color(of: avc.url, tool: tool, scratch: folder)
+            XCTAssertEqual(mapped, VideoColor())
+            let header = try Data(contentsOf: avc.url)
+            XCTAssertNil(header.range(of: Data("mdcv".utf8)), "SDR must not carry HDR mastering data")
+            if transfer == "smpte2084" {
+                let bytes = try Data(contentsOf: hevc.url)
+                XCTAssertNotNil(bytes.range(of: Data("mdcv".utf8)), "HDR10 mastering data was lost")
+            }
+        }
+    }
+
     func testHEVCIsCopiedWhenRewrapped() async throws {
         let folder = try temporaryFolder()
         let item = try await localItem()

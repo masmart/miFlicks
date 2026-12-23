@@ -202,16 +202,26 @@ extension Workspace {
         return values.isDirectory == true && values.isPackage != true
     }
 
-    /// Every video below the folders, in Finder's name order. Hidden files, packages and links are skipped.
+    /// Releases often include a short clip named "sample". A large file is a real film with that title.
+    private static func isSample(_ path: ArraySlice<String>, size: Int) -> Bool {
+        size < 300_000_000 && path.contains {
+            $0.range(of: #"(?i)(?<![a-z])samples?(?![a-z])"#, options: .regularExpression) != nil
+        }
+    }
+
+    /// Every video below the folders, in Finder's name order. Hidden files, packages, links and samples are skipped.
     static func videos(in folders: [URL]) -> [URL] {
         var seen = Set<URL>()
         var result: [URL] = []
         for folder in folders {
-            let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey],
+            let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
                                                        options: [.skipsHiddenFiles, .skipsPackageDescendants])
             var videos: [URL] = []
+            let depth = folder.standardizedFileURL.pathComponents.count
             while let url = files?.nextObject() as? URL {
-                guard isVideo(url), (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true,
+                guard isVideo(url), let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+                      values.isRegularFile == true,
+                      !isSample(url.standardizedFileURL.pathComponents.dropFirst(depth), size: values.fileSize ?? 0),
                       seen.insert(url.standardizedFileURL).inserted else { continue }
                 videos.append(url)
             }
