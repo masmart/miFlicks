@@ -82,21 +82,6 @@ struct TMDBClient {
         return minutes > 0 ? minutes : nil
     }
 
-    func containsAlias(for hit: CatalogHit, matching text: String) async throws -> Bool {
-        struct Alias: Decodable { let title: String }
-        struct Aliases: Decodable {
-            let id: Int
-            let titles, results: [Alias]?
-        }
-        let path = (hit.kind == .movie ? "movie/" : "tv/") + String(hit.key) + "/alternative_titles"
-        let response = try await http.fetch(Aliases.self, source: .tmdb, path: path, token: token)
-        guard response.id == hit.key else { throw CatalogError.badResponse }
-        let target = text.comparisonTitle.replacingOccurrences(of: " ", with: "")
-        guard !target.isEmpty else { return false }
-        let aliases = response.titles ?? response.results ?? []
-        return aliases.contains { $0.title.comparisonTitle.replacingOccurrences(of: " ", with: "") == target }
-    }
-
     func details(_ hit: CatalogHit, language: CatalogLanguage, number: EpisodeNumber?) async throws -> Metadata {
         let movie = hit.kind == .movie
         let path = (movie ? "movie/" : "tv/") + String(hit.key)

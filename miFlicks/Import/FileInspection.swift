@@ -120,8 +120,8 @@ struct FileInspection {
                 metadata.year = String(date.prefix(4))
             }
         }
-        for (tag, key) in ["encoder": "Encoding Tool", "copyright": "Copyright",
-                           "creation": "Creation Date", "encodedby": "Encoded by"] {
+        // Exports always name miFlicks as the encoding tool, so skip the source's own.
+        for (tag, key) in ["copyright": "Copyright", "creation": "Creation Date"] {
             if let value = tags[tag] { metadata.advanced[key] = value }
         }
     }
@@ -131,7 +131,7 @@ extension Metadata {
     /// Preserve technical fields when switching providers or choosing a title manually.
     mutating func keepFileFields(from local: Metadata) {
         definition = local.definition
-        for key in ["Encoding Tool", "Creation Date", "Copyright", "Encoded by"] {
+        for key in ["Creation Date", "Copyright"] {
             if let value = local.advanced[key] { advanced[key] = value }
         }
         sorting.merge(local.sorting) { current, existing in existing.nonempty ?? current }

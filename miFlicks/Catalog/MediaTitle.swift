@@ -152,17 +152,6 @@ struct CatalogHit: Identifiable {
     var id: String { "\(source.rawValue)/\(kind.rawValue)/\(key)" }
     var label: String { year.isEmpty ? title : "\(title) (\(year))" }
 
-    func matches(_ query: CatalogQuery) -> Bool {
-        let target = query.text.comparisonTitle
-        guard !target.isEmpty, kind == query.kind, query.year.isEmpty || query.year == year else { return false }
-        let titles = [title.comparisonTitle, original.comparisonTitle]
-        if titles.contains(target) { return true }
-        if source == .apple, !year.isEmpty, title.hasSuffix("(\(year))"),
-           String(title.dropLast(year.count + 2)).comparisonTitle == target { return true }
-        // A year-qualified title can omit the catalogue suffix, e.g. "F1.2025".
-        return kind == .movie && !query.year.isEmpty && titles.contains(target + " the movie")
-    }
-
     var runtimeLabel: String? {
         guard let runtime, runtime >= 60 else { return nil }
         let minutes = Int((runtime / 60).rounded())

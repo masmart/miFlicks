@@ -5,7 +5,7 @@ enum CatalogError: LocalizedError {
     case credentials(MetadataSource)
     case network, rateLimit, badResponse, unavailable
     case episodeNotFound(EpisodeNumber)
-    case ambiguous, noMatch, invalidNumber
+    case noMatch, invalidNumber
 
     var errorDescription: String? {
         switch self {
@@ -16,8 +16,7 @@ enum CatalogError: LocalizedError {
         case .badResponse: return "The metadata service returned an unexpected response."
         case .unavailable: return "Metadata is currently unavailable. Try again later."
         case let .episodeNotFound(number): return "Episode \(number.label) was not found. Check the season and episode."
-        case .ambiguous: return "Match is uncertain. Choose a title with the magnifier."
-        case .noMatch: return "No exact match. Use the magnifier to search manually."
+        case .noMatch: return "No match found. Use the magnifier to search manually."
         case .invalidNumber: return "Enter both a valid season and episode, or clear both fields."
         }
     }
@@ -250,37 +249,17 @@ struct Catalog {
     func identify(_ draft: VideoDraft) async throws -> Metadata {
         let parsed = MediaTitle.filename(draft.sourceName)
         guard draft.isFile, !parsed.name.isEmpty, !isDemo else { throw CatalogError.noMatch }
-        let query = CatalogQuery(text: parsed.name, kind: parsed.number == nil ? .movie : .series,
+        var query = CatalogQuery(text: parsed.name, kind: parsed.number == nil ? .movie : .series,
                                  language: preferences.language, year: parsed.year, number: parsed.number)
-        var candidate: CatalogHit?
-        var possibleAlias: CatalogHit?
-        var resultCount = 0
-        // Bound automatic requests. Never accept a duplicate or an incomplete result set.
-        for index in 1...3 {
-            try Task.checkCancellation()
-            let page = try await searchPage(query, number: index)
-            for hit in page.hits where query.year.isEmpty || hit.year == query.year {
-                resultCount += 1
-                possibleAlias = hit
-            }
-            for hit in page.hits where hit.matches(query) {
-                if let candidate, candidate.id != hit.id { throw CatalogError.ambiguous }
-                candidate = hit
-            }
-            if !page.hasMore {
-                // A transliterated filename may differ from both the localized and native title.
-                // Require a single result and a verified provider alias, never just first place.
-                if candidate == nil, resultCount == 1, let hit = possibleAlias,
-                   hit.source == .tmdb, let tmdb {
-                    let verified = try await tmdb.containsAlias(for: hit, matching: query.text)
-                    if verified { candidate = hit }
-                }
-                guard let candidate else { throw CatalogError.noMatch }
-                return try await resolve(candidate, language: query.language, number: parsed.number,
-                                         previous: draft.metadata)
-            }
+        // Take the title that the manual search would list first. The user can correct
+        // a wrong guess with the magnifier.
+        var hits = try await searchPage(query, number: 1, duration: draft.seconds).hits
+        if hits.isEmpty && !query.year.isEmpty {
+            query.year = ""
+            hits = try await searchPage(query, number: 1, duration: draft.seconds).hits
         }
-        throw CatalogError.ambiguous
+        guard let first = hits.first else { throw CatalogError.noMatch }
+        return try await resolve(first, language: query.language, number: parsed.number, previous: draft.metadata)
     }
 }
 

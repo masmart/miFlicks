@@ -537,9 +537,10 @@ final class EncodingTests: XCTestCase {
             let data = try Data(contentsOf: result.url)
             let version = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
             XCTAssertEqual(AppleMovieTags.encoder, "miFlicks " + version)
-            let encoded = try XCTUnwrap(data.range(of: Data([0xa9, 0x65, 0x6e, 0x63])))
+            let encoded = try XCTUnwrap(data.range(of: Data([0xa9, 0x74, 0x6f, 0x6f])))
             let start = encoded.upperBound + 16
             XCTAssertEqual(data[start..<(start + AppleMovieTags.encoder.utf8.count)], Data(AppleMovieTags.encoder.utf8))
+            XCTAssertNil(data.range(of: Data([0xa9, 0x65, 0x6e, 0x63])))
             XCTAssertNil(data.range(of: Data("miFlicks-reserved-".utf8)))
             XCTAssertNotNil(data.range(of: Data("com.apple.iTunes".utf8)))
             XCTAssertNotNil(data.range(of: Data("iTunMOVI".utf8)))

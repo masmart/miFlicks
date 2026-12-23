@@ -4,7 +4,6 @@ import SwiftUI
 struct MetadataLookupPopover: View {
     @Environment(\.dismiss) private var dismiss
     @State private var queryText: String
-    @State private var kind: MediaKind
     @State private var language: CatalogLanguage
     @State private var hits: [CatalogHit] = []
     @State private var selection = 0
@@ -16,6 +15,7 @@ struct MetadataLookupPopover: View {
     @State private var more = false
     @State private var loadingNext = false
 
+    private let kind: MediaKind
     private let previous: Metadata
     private let duration: Double?
     private let catalog: Catalog
@@ -24,7 +24,7 @@ struct MetadataLookupPopover: View {
     init(query: String, showsOnly: Bool = false, previous: Metadata = Metadata(name: ""),
          duration: Double? = nil, catalog: Catalog = Catalog(), apply: @escaping (Metadata) -> Void) {
         _queryText = State(initialValue: query)
-        _kind = State(initialValue: showsOnly ? .series : .movie)
+        kind = showsOnly ? .series : .movie
         _language = State(initialValue: catalog.preferences.language)
         self.previous = previous
         self.duration = duration
@@ -88,13 +88,6 @@ struct MetadataLookupPopover: View {
                 }
 
             HStack(spacing: 8) {
-                Picker("Search in", selection: $kind) {
-                    ForEach(MediaKind.allCases, id: \.self) { scope in
-                        Text(scope.rawValue).tag(scope)
-                    }
-                }
-                .labelsHidden().pickerStyle(.segmented).frame(width: 146)
-                .disabled(submitted != nil)
                 if let number {
                     let prefix = previous.useDVDOrder && catalog.provider(for: kind) == .tvdb ? "DVD " : ""
                     Text(prefix + number.label).font(.caption).monospacedDigit()
@@ -198,6 +191,10 @@ struct MetadataLookupPopover: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .simultaneousGesture(TapGesture(count: 2).onEnded {
+            selection = index
+            confirm()
+        })
         .help(hit.overview.nonempty ?? hit.label)
         .accessibilityValue("\(Int((score * 100).rounded())) percent match")
         .accessibilityAddTraits(highlighted ? .isSelected : [])

@@ -192,15 +192,12 @@ extension Workspace {
                     try? await Task.sleep(for: .milliseconds(850))
                     return
                 }
-                async let local = FileInspection.read(url)
+                let file = await FileInspection.read(url)
+                guard !Task.isCancelled else { return }
                 if !self.connection.loaded { await self.connection.restore() }
                 guard !Task.isCancelled else { return }
                 let catalog = self.connection.catalog
-                let draft = item.original
                 let automatic = !catalog.isDemo && catalog.preferences.automatic
-                async let online = Self.lookup(draft, using: automatic ? catalog : nil)
-                let file = await local
-                guard !Task.isCancelled else { return }
                 item.install(file)
                 item.identifying = automatic
                 self.finishLoading([item.id])
@@ -211,7 +208,7 @@ extension Workspace {
                 // Chapters and tracks are editable while the catalog is responding.
                 // A manual metadata edit, queue removal or provider change takes priority.
                 let baseline = item.metadata
-                guard let result = await online, !Task.isCancelled,
+                guard let result = await Self.lookup(item.original, using: catalog), !Task.isCancelled,
                       self.connection.catalog.revision == catalog.revision,
                       item.metadata == baseline else { return }
                 switch result {

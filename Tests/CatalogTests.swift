@@ -102,14 +102,20 @@ final class CatalogTests: XCTestCase {
             if url.path == "/3/search/movie" {
                 return (Data(#"{"results":[{"id":1,"title":"Dune","release_date":"1984-12-14"},{"id":2,"title":"Dune","release_date":"2021-09-15"}]}"#.utf8), 200)
             }
+            if url.path == "/3/movie/1" {
+                return (Data(#"{"id":1,"title":"Dune","release_date":"1984-12-14","runtime":137}"#.utf8), 200)
+            }
             XCTAssertEqual(url.path, "/3/movie/2")
-            return (Data(#"{"id":2,"title":"Dune","release_date":"2021-09-15"}"#.utf8), 200)
+            return (Data(#"{"id":2,"title":"Dune","release_date":"2021-09-15","runtime":155}"#.utf8), 200)
         }
         let catalog = Catalog(credentials: CatalogCredentials(tmdbToken: "test-token"), http: http)
-        do {
-            _ = try await catalog.identify(.placeholder(for: "Dune.mkv"))
-            XCTFail("An ambiguous title must stay unmodified")
-        } catch CatalogError.ambiguous {}
+        // Two films share a title. The file's duration decides which one is applied.
+        for (duration, year) in [("02:16:30.000", "1984"), ("02:35:10.000", "2021")] {
+            var draft = VideoDraft.placeholder(for: "Dune.mkv")
+            draft.duration = duration
+            let match = try await catalog.identify(draft)
+            XCTAssertEqual(match.year, year)
+        }
         let result = try await catalog.identify(.placeholder(for: "/Secret/Dune.2021.1080p.mkv"))
         XCTAssertEqual(result.year, "2021")
         XCTAssertEqual(result.name, "Dune")
@@ -242,6 +248,7 @@ final class CatalogTests: XCTestCase {
     func testYearAndPagination() async throws {
         let http = CatalogHTTP { request in
             let url = try XCTUnwrap(request.url)
+            if url.path == "/3/movie/1" { return (Data(#"{"id":1,"title":"F1"}"#.utf8), 200) }
             XCTAssertTrue(url.absoluteString.contains("primary_release_year=2025"))
             if url.absoluteString.contains("page=2") {
                 return (Data(#"{"results":[{"id":2,"title":"F1 The Movie","release_date":"2025-06-25"}],"total_pages":2}"#.utf8), 200)
@@ -254,11 +261,8 @@ final class CatalogTests: XCTestCase {
         let second = try await catalog.searchPage(query, number: 2)
         XCTAssertTrue(first.hasMore)
         XCTAssertFalse(second.hasMore)
-        XCTAssertTrue(try XCTUnwrap(second.hits.first).matches(query))
-        do {
-            _ = try await catalog.identify(.placeholder(for: "F1.2025.mkv"))
-            XCTFail("Do not automatically tag a file if more candidates remain")
-        } catch CatalogError.ambiguous {}
+        let match = try await catalog.identify(.placeholder(for: "F1.2025.mkv"))
+        XCTAssertEqual(match.name, "F1")
     }
 
     func testManualSearchRanksTitleAndRunningTimeTogether() async throws {

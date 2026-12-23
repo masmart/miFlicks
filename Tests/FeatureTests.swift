@@ -3,7 +3,7 @@ import XCTest
 @testable import miFlicks
 
 final class FeatureTests: XCTestCase {
-    func testPortraitPlaceholderAndVerifiedAlias() async throws {
+    func testPortraitPlaceholderAndFirstResult() async throws {
         XCTAssertEqual("يك فیلم".comparisonTitle, "یک فیلم".comparisonTitle)
         let draft = VideoDraft.placeholder(for: "Peleye.Akher.1080p.3.mkv")
         let item = QueueItem(draft)
@@ -17,9 +17,8 @@ final class FeatureTests: XCTestCase {
             switch url.path {
             case "/3/search/movie":
                 XCTAssertFalse(url.absoluteString.contains("1080p"))
+                if url.absoluteString.contains("Unrelated") { return (Data(#"{"results":[]}"#.utf8), 200) }
                 json = #"{"results":[{"id":7,"title":"The Last Step","original_title":"پله آخر","release_date":"2012-01-01"}]}"#
-            case "/3/movie/7/alternative_titles":
-                json = #"{"id":7,"titles":[{"title":"Pele-ye Akher"}]}"#
             case "/3/movie/7":
                 json = #"{"id":7,"title":"The Last Step","poster_path":"/p.jpg","backdrop_path":"/b.jpg","genres":[{"name":"Drama"}],"production_companies":[{"name":"Studio A"}]}"#
             default:
@@ -38,7 +37,7 @@ final class FeatureTests: XCTestCase {
         XCTAssertEqual(item.metadata.sorting["Studio"], "Studio A")
         do {
             _ = try await catalog.identify(.placeholder(for: "Unrelated Title.mp4"))
-            XCTFail("A sole result still needs matching title evidence")
+            XCTFail("An empty search has no title to apply")
         } catch CatalogError.noMatch {}
     }
 

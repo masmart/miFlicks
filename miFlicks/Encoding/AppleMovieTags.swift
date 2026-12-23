@@ -20,9 +20,7 @@ struct AppleMovieTags {
     private let replacement: Data
 
     init(_ metadata: Metadata) throws {
-        let by = Data(Self.encoder.utf8)
-        let tool = Data((metadata.advanced["Encoding Tool"]?.nonempty ?? Self.encoder).utf8)
-        var tags = Self.atom("©enc", Self.textData(by)) + Self.atom("©too", Self.textData(tool))
+        var tags = Self.atom("©too", Self.textData(Data(Self.encoder.utf8)))
         var credits: [String: Any] = [:]
         for (key, role) in Self.roles {
             var names = metadata.people[role] ?? []
@@ -45,8 +43,9 @@ struct AppleMovieTags {
 
     // One 8-byte item header plus the 16-byte UTF-8 data header.
     var reservation: String {
-        let marker = "miFlicks-reserved-"
-        return marker + String(repeating: "x", count: replacement.count - 24 - marker.utf8.count)
+        // Without credits the slot is only as long as the app name and version.
+        let length = replacement.count - 24
+        return "miFlicks-reserved-".padding(toLength: length, withPad: "x", startingAt: 0)
     }
 
     private static func atom(_ type: String, _ payload: Data) -> Data {
