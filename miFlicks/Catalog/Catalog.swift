@@ -157,7 +157,7 @@ struct Catalog {
         return page.hits
     }
 
-    /// Pass the file's duration in seconds to list the closest movies by running time first.
+    /// Pass the file's duration in seconds to rank movies by title and running time together.
     func searchPage(_ query: CatalogQuery, number: Int, duration: Double? = nil) async throws -> CatalogPage {
         guard number > 0 else { throw CatalogError.badResponse }
         var page: CatalogPage

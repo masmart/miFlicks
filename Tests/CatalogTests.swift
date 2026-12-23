@@ -261,7 +261,7 @@ final class CatalogTests: XCTestCase {
         } catch CatalogError.ambiguous {}
     }
 
-    func testManualSearchListsClosestRunningTimeFirst() async throws {
+    func testManualSearchRanksTitleAndRunningTimeTogether() async throws {
         let details = CallCounter()
         let http = CatalogHTTP { request in
             let url = try XCTUnwrap(request.url)
@@ -275,11 +275,11 @@ final class CatalogTests: XCTestCase {
         }
         let catalog = Catalog(credentials: CatalogCredentials(tmdbToken: "test", tvdbKey: ""), http: http)
         let query = CatalogQuery(text: "Drift", kind: .movie, language: .english)
-        // 1:20:00 is 1 minute from 1:19, 2 from 1:22 and 70 from 2:30.
+        // A close title of the right length beats an exact title that is 70 minutes longer.
         let page = try await catalog.searchPage(query, number: 1, duration: 4800)
-        XCTAssertEqual(page.hits.prefix(3).map(\.key), [3, 2, 1])
+        XCTAssertEqual(page.hits.prefix(3).map(\.key), [2, 1, 3])
         XCTAssertEqual(Set(page.hits.suffix(2).map(\.key)), [4, 5])
-        XCTAssertEqual(page.hits.first?.runtimeLabel, "1:19:00")
+        XCTAssertEqual(page.hits.first?.runtimeLabel, "1:22:00")
         XCTAssertNil(page.hits.last?.runtimeLabel)
         let firstCount = await details.count
         XCTAssertEqual(firstCount, 5)
@@ -293,6 +293,20 @@ final class CatalogTests: XCTestCase {
         _ = try await catalog.searchPage(query, number: 1, duration: 9000)
         let thirdCount = await details.count
         XCTAssertEqual(thirdCount, 6)
+    }
+
+    func testEqualLengthDoesNotOutrankMatchingTitle() {
+        let query = CatalogQuery(text: "the last step", kind: .movie, language: .english)
+        func film(_ key: Int, _ title: String, _ minutes: Double?) -> CatalogHit {
+            CatalogHit(source: .tmdb, kind: .movie, key: key, title: title, year: "", runtime: minutes.map { $0 * 60 })
+        }
+        let films = [film(1, "Save the Last Dance 2", 90), film(2, "Cold Blood", 91), film(3, "The Last Step", 88),
+                     film(4, "The Last Steps", 98), film(5, "The Last Step Down", 80), film(6, "The Last 50 Steps", 106)]
+        XCTAssertEqual(CatalogHit.ranked(films, for: query, duration: 5400).map(\.key), [3, 4, 5, 1, 6, 2])
+
+        // Among films with the same title, the running time decides. An unlisted time comes last.
+        let namesakes = [film(1, "The Last Step", nil), film(2, "The Last Step", 120), film(3, "The Last Step", 88)]
+        XCTAssertEqual(CatalogHit.ranked(namesakes, for: query, duration: 5400).map(\.key), [3, 2, 1])
     }
 
     func testAppleMovieWithoutTokenAndInMemoryCache() async throws {

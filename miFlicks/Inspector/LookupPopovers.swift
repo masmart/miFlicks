@@ -173,7 +173,7 @@ struct MetadataLookupPopover: View {
 
     private func resultRow(_ hit: CatalogHit, at index: Int) -> some View {
         let highlighted = selection == index
-        let score = hit.similarity(to: query)
+        let score = hit.matchScore(for: query, duration: duration)
         return Button { selection = index } label: {
             HStack(spacing: 10) {
                 Text(hit.label).lineLimit(1)
@@ -199,7 +199,7 @@ struct MetadataLookupPopover: View {
         }
         .buttonStyle(.plain)
         .help(hit.overview.nonempty ?? hit.label)
-        .accessibilityValue("\(Int((score * 100).rounded())) percent title match")
+        .accessibilityValue("\(Int((score * 100).rounded())) percent match")
         .accessibilityAddTraits(highlighted ? .isSelected : [])
     }
 

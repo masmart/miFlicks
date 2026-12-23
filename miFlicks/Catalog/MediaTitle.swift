@@ -169,18 +169,24 @@ struct CatalogHit: Identifiable {
         return String(format: "%d:%02d", minutes / 60, minutes % 60) + ":00"
     }
 
-    /// Closest running time first. Titles without one follow, best title match first.
+    /// Title and running time together, from 0 to 1. The title weighs more, so a film that
+    /// only happens to be equally long stays below a good title match.
+    func matchScore(for query: CatalogQuery, duration: Double?) -> Double {
+        let title = similarity(to: query)
+        guard let duration, kind == .movie, source != .demo else { return title }
+        // An unlisted time counts like a film about 45 minutes off.
+        var time = 0.25
+        if let runtime { time = 900 / (900 + abs(runtime - duration)) }
+        return title * 0.65 + time * 0.35
+    }
+
     static func ranked(_ hits: [CatalogHit], for query: CatalogQuery, duration: Double?) -> [CatalogHit] {
-        let keys = hits.enumerated().map { index, hit -> (distance: Double, score: Double, index: Int) in
-            var distance = Double.infinity
-            if let duration, let runtime = hit.runtime { distance = abs(runtime - duration) }
-            return (distance, hit.similarity(to: query), index)
+        let scores: [Double] = hits.map { $0.matchScore(for: query, duration: duration) }
+        let order = hits.indices.sorted { (left: Int, right: Int) -> Bool in
+            if scores[left] != scores[right] { return scores[left] > scores[right] }
+            return left < right
         }
-        return keys.sorted {
-            if $0.distance != $1.distance { return $0.distance < $1.distance }
-            if $0.score != $1.score { return $0.score > $1.score }
-            return $0.index < $1.index
-        }.map { hits[$0.index] }
+        return order.map { hits[$0] }
     }
 
     // A display hint based on title overlap, never the provider's user rating.
