@@ -113,6 +113,11 @@ actor TVDBClient {
             guard let w = art.width, let h = art.height, h > 0 else { return false }
             return (0.55...1.95).contains(Double(w) / Double(h))
         }
+        // TheTVDB scores artwork by popularity. Landscape images come first.
+        .enumerated().sorted { (left, right) -> Bool in
+            let a = left.element.score ?? 0, b = right.element.score ?? 0
+            return a == b ? left.offset < right.offset : a > b
+        }.map { $0.element }
         let wide = candidates.filter { ($0.width ?? 0) > ($0.height ?? 0) }
         images += wide.compactMap { image($0.image) }
         if let url = image(series.image) { images.append(url) }
@@ -136,6 +141,7 @@ actor TVDBClient {
     private struct Art: Decodable {
         let image: String?
         let width, height: Int?
+        let score: Double?
     }
     private struct Series: Decodable {
         let id: Int

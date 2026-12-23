@@ -527,6 +527,8 @@ final class EncodingTests: XCTestCase {
             item.metadata.people = [.actors: ["الف & ب", "Actor", "Actor"], .directors: ["Director"],
                                     .coDirectors: ["Co-director"], .writers: ["Writer"], .producers: ["Producer"]]
             item.metadata.sorting["Studio"] = "Example Studio"
+            let tool = ext == "mkv" ? AppleMovieTags.encoder : "ابزار من"
+            if ext == "mp4" { item.metadata.advanced["Encoding Tool"] = tool }
             let job = try XCTUnwrap(EncodingPlan(item))
             let result = try await M4VEncoder.encode(job, in: folder) { _ in }
             for map in ["0:V:0", "0:a:0", "0:a:1"] {
@@ -539,7 +541,7 @@ final class EncodingTests: XCTestCase {
             XCTAssertEqual(AppleMovieTags.encoder, "miFlicks " + version)
             let encoded = try XCTUnwrap(data.range(of: Data([0xa9, 0x74, 0x6f, 0x6f])))
             let start = encoded.upperBound + 16
-            XCTAssertEqual(data[start..<(start + AppleMovieTags.encoder.utf8.count)], Data(AppleMovieTags.encoder.utf8))
+            XCTAssertEqual(data[start..<(start + tool.utf8.count)], Data(tool.utf8))
             XCTAssertNil(data.range(of: Data([0xa9, 0x65, 0x6e, 0x63])))
             XCTAssertNil(data.range(of: Data("miFlicks-reserved-".utf8)))
             XCTAssertNotNil(data.range(of: Data("com.apple.iTunes".utf8)))

@@ -135,14 +135,39 @@ struct TMDBClient {
         info.people[.writers] = names(crew.filter { ["Screenplay", "Writer", "Story", "Teleplay"].contains($0.job ?? "") })
         info.people[.composers] = names(crew.filter { $0.job == "Original Music Composer" })
 
-        let stills = [episode?.still_path] + (episode?.images?.stills ?? []).map { $0.file_path }
-        let backdrops = [item.backdrop_path] + (item.images?.backdrops ?? []).map { $0.file_path }
-        let posters = [item.poster_path] + (item.images?.posters ?? []).map { $0.file_path }
+        // The first image becomes the cover, so landscape images come before posters.
+        let code = String(language.locale.prefix(2))
+        let stills = Self.ranked(episode?.images?.stills, primary: episode?.still_path, language: code)
+        let backdrops = Self.ranked(item.images?.backdrops, primary: item.backdrop_path, language: code)
+        let posters = Self.ranked(item.images?.posters, primary: item.poster_path, language: code)
         let sceneURLs = stills.prefix(8).compactMap { image($0, size: "w300") }
         let wideURLs = backdrops.prefix(30).compactMap { image($0, size: "w780") }
         let posterURLs = posters.prefix(24).compactMap { image($0, size: "w500") }
         info.setImages(sceneURLs + wideURLs + posterURLs)
         return info
+    }
+
+    /// Best cover first. Votes are averaged with a neutral prior, so one enthusiastic vote
+    /// can't win alone. Artwork that shows the title in the chosen language is preferred.
+    private static func ranked(_ images: [Still]?, primary: String?, language: String) -> [String] {
+        var images = images ?? []
+        if let primary, !images.contains(where: { $0.file_path == primary }) {
+            images.append(Still(file_path: primary, iso_639_1: nil,
+                                vote_average: nil, vote_count: nil, width: nil))
+        }
+        let scores: [Double] = images.map { image in
+            let votes = Double(max(0, image.vote_count ?? 0))
+            var score = (votes * (image.vote_average ?? 0) + 3 * 5) / (votes + 3)
+            if image.iso_639_1 == language { score += 1.5 } else if image.iso_639_1 == "en" { score += 1 }
+            if image.file_path == primary { score += 0.5 }
+            if let width = image.width, width < 780 { score -= 2 }
+            return score
+        }
+        let order = images.indices.sorted { (left: Int, right: Int) -> Bool in
+            if scores[left] != scores[right] { return scores[left] > scores[right] }
+            return left < right
+        }
+        return order.compactMap { images[$0].file_path }
     }
 
     private func names(_ people: [Person]) -> [String] {
@@ -161,7 +186,11 @@ struct TMDBClient {
         let total_pages: Int?
     }
     private struct Genre: Decodable { let name: String }
-    private struct Still: Decodable { let file_path: String? }
+    private struct Still: Decodable {
+        let file_path, iso_639_1: String?
+        let vote_average: Double?
+        let vote_count, width: Int?
+    }
     private struct Images: Decodable { let backdrops, posters, stills: [Still]? }
     private struct Person: Decodable { let name, job: String? }
     private struct Credits: Decodable { let cast, crew, guest_stars: [Person]? }

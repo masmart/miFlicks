@@ -98,7 +98,7 @@ struct QueueView: View {
             }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             .frame(width: 40)
-            .accessibilityLabel("Add to queue").help("Add videos or a sample")
+            .accessibilityLabel("Add to queue").help("Add videos, folders or a sample")
             .disabled(workspace.isEncoding)
             IconButton("minus", "Remove from queue") { workspace.removeSelection() }
                 .disabled(!workspace.canRemove)

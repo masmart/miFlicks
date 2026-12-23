@@ -133,6 +133,35 @@ final class ImportTests: XCTestCase {
         XCTAssertTrue(workspace.canStart)
     }
 
+    @MainActor
+    func testFolderImportFindsNestedVideos() async throws {
+        let manager = FileManager.default
+        let root = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let nested = root.appendingPathComponent("Season 1", isDirectory: true)
+        let package = root.appendingPathComponent("Tool.app", isDirectory: true)
+        for folder in [nested, package] { try manager.createDirectory(at: folder, withIntermediateDirectories: true) }
+        defer { try? manager.removeItem(at: root) }
+        let source = try fixture("mkv")
+        for name in ["Film 10.mkv", "Film 2.MKV", ".hidden.mkv", "notes.txt", "Season 1/Dark.S01E01.mkv", "Tool.app/inside.mkv"] {
+            try manager.copyItem(at: source, to: root.appendingPathComponent(name))
+        }
+        XCTAssertEqual(Workspace.videos(in: [root, nested]).map(\.lastPathComponent),
+                       ["Film 2.MKV", "Film 10.mkv", "Dark.S01E01.mkv"])
+
+        let catalog = Catalog(credentials: .empty, http: CatalogHTTP { _ in throw URLError(.notConnectedToInternet) })
+        let workspace = Workspace(connection: CatalogConnection(catalog: catalog))
+        await workspace.acceptFolders([root])
+        XCTAssertEqual(workspace.items.count, 3)
+        for item in workspace.items { await item.lookupTask?.value }
+        XCTAssertTrue(workspace.items.allSatisfy { $0.tracks.count == 3 })
+
+        let empty = root.appendingPathComponent("Empty", isDirectory: true)
+        try manager.createDirectory(at: empty, withIntermediateDirectories: false)
+        await workspace.acceptFolders([empty])
+        XCTAssertNotNil(workspace.importMessage)
+        XCTAssertEqual(workspace.items.count, 3)
+    }
+
     func testCodesAndFilenameNoise() {
         XCTAssertEqual(FileInspection.language("fa-IR"), "Persian")
         XCTAssertEqual(FileInspection.language("und"), "Unknown")

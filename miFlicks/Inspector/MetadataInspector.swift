@@ -207,7 +207,10 @@ struct MetadataInspector: View {
         ForEach(["Playlist ID", "Purchase Date", "Creation Date", "First Air Date", "Copyright"], id: \.self) { key in
             text(key, dictionary(\.advanced, key))
         }
-        Readout(label: "Encoding Tool", value: AppleMovieTags.encoder, labelWidth: labelWidth)
+        text("Encoding Tool", Binding(
+            get: { item.metadata.advanced["Encoding Tool"] ?? AppleMovieTags.encoder },
+            set: { item.metadata.advanced["Encoding Tool"] = $0 }
+        ))
         text("XID", dictionary(\.advanced, "XID"))
         multiline("Tags", dictionary(\.advanced, "Tags"))
     }

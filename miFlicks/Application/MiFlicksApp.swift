@@ -147,9 +147,9 @@ extension Workspace {
     func chooseFiles() {
         let panel = NSOpenPanel()
         panel.title = "Add Videos to Queue"
-        panel.message = "Read chapters and tracks locally. Automatic lookup searches by title. Importing leaves your files unchanged."
+        panel.message = "Choose videos or folders. Read chapters and tracks locally. Automatic lookup searches by title. Importing leaves your files unchanged."
         panel.prompt = "Add"
-        panel.canChooseDirectories = false
+        panel.canChooseDirectories = true
         panel.allowsMultipleSelection = true
         panel.allowedContentTypes = Self.videoTypes.compactMap { UTType(filenameExtension: $0) }
         guard panel.runModal() == .OK else { return }
@@ -158,10 +158,66 @@ extension Workspace {
 
     @MainActor
     func accept(_ urls: [URL]) -> Bool {
-        let videos = urls.filter { $0.isFileURL && Self.videoTypes.contains($0.pathExtension.lowercased()) }
-        guard !videos.isEmpty, !isEncoding else { return false }
-        stageInputs(videos.map { (VideoDraft.placeholder(for: $0.lastPathComponent), $0) })
+        guard !isEncoding else { return false }
+        let folders = urls.filter { Self.isFolder($0) }
+        let videos = urls.filter { !folders.contains($0) && Self.isVideo($0) }
+        guard !videos.isEmpty || !folders.isEmpty else { return false }
+        if !videos.isEmpty { stageFiles(videos) }
+        if !folders.isEmpty {
+            Task { await acceptFolders(folders, skipping: videos) }
+        }
         return true
+    }
+
+    @MainActor
+    func acceptFolders(_ folders: [URL], skipping known: [URL] = []) async {
+        // The sandbox grant belongs to the folder, not to the files inside it. Keep it for
+        // this session because queued videos are read again when they are encoded.
+        for folder in folders { _ = folder.startAccessingSecurityScopedResource() }
+        let found = await Task.detached(priority: .userInitiated) { Self.videos(in: folders) }.value
+        let existing = Set(known.map(\.standardizedFileURL))
+        let videos = found.filter { !existing.contains($0.standardizedFileURL) }
+        guard !videos.isEmpty else {
+            if known.isEmpty { importMessage = "No videos were found in this folder." }
+            return
+        }
+        guard !isEncoding else {
+            importMessage = "Encoding started before the folder was scanned. Add it again when encoding ends."
+            return
+        }
+        stageFiles(videos)
+    }
+
+    @MainActor
+    private func stageFiles(_ videos: [URL]) {
+        stageInputs(videos.map { (VideoDraft.placeholder(for: $0.lastPathComponent), $0) })
+    }
+
+    private static func isVideo(_ url: URL) -> Bool {
+        url.isFileURL && videoTypes.contains(url.pathExtension.lowercased())
+    }
+
+    private static func isFolder(_ url: URL) -> Bool {
+        guard url.isFileURL, let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey]) else { return false }
+        return values.isDirectory == true && values.isPackage != true
+    }
+
+    /// Every video below the folders, in Finder's name order. Hidden files, packages and links are skipped.
+    static func videos(in folders: [URL]) -> [URL] {
+        var seen = Set<URL>()
+        var result: [URL] = []
+        for folder in folders {
+            let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey],
+                                                       options: [.skipsHiddenFiles, .skipsPackageDescendants])
+            var videos: [URL] = []
+            while let url = files?.nextObject() as? URL {
+                guard isVideo(url), (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true,
+                      seen.insert(url.standardizedFileURL).inserted else { continue }
+                videos.append(url)
+            }
+            result += videos.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+        }
+        return result
     }
 
     @MainActor

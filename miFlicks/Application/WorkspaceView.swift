@@ -47,6 +47,14 @@ struct WorkspaceView: View {
         .frame(minWidth: 660, minHeight: 420)
         .ignoresSafeArea()
         .animation(.easeInOut(duration: 0.18), value: workspace.inspectorVisible)
+        .alert("Add Videos", isPresented: Binding(
+            get: { workspace.importMessage != nil },
+            set: { if !$0 { workspace.importMessage = nil } }
+        )) {
+            Button("OK") { workspace.importMessage = nil }
+        } message: {
+            Text(workspace.importMessage ?? "")
+        }
         .alert("M4V Export", isPresented: Binding(
             get: { workspace.encodingMessage != nil },
             set: { if !$0 { workspace.encodingMessage = nil } }

@@ -20,6 +20,7 @@ final class Workspace {
     var progress: Double?
     var stopping = false
     var encodingMessage: String?
+    var importMessage: String?
     @ObservationIgnored var encodingTask: Task<Void, Never>?
 
     var selected: QueueItem? { items.first { $0.id == selection } }

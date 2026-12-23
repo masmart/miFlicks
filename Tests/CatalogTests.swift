@@ -79,6 +79,34 @@ final class CatalogTests: XCTestCase {
         XCTAssertEqual(again.artwork, customized.artwork)
     }
 
+    func testCoverPrefersBestLandscapeImage() async throws {
+        let http = CatalogHTTP { request in
+            if request.url?.path == "/3/search/movie" {
+                return (Data(#"{"results":[{"id":7,"title":"Film"}]}"#.utf8), 200)
+            }
+            let payload = #"""
+            {"id":7,"title":"Film","backdrop_path":"/plain.jpg","poster_path":"/poster.jpg","images":{
+                "backdrops":[
+                    {"file_path":"/plain.jpg","iso_639_1":null,"vote_average":5.4,"vote_count":12,"width":3840},
+                    {"file_path":"/onevote.jpg","iso_639_1":null,"vote_average":10,"vote_count":1,"width":3840},
+                    {"file_path":"/small.jpg","iso_639_1":"en","vote_average":5.5,"vote_count":4,"width":500},
+                    {"file_path":"/titled.jpg","iso_639_1":"en","vote_average":5.3,"vote_count":6,"width":1920}],
+                "posters":[{"file_path":"/poster.jpg","iso_639_1":"en","vote_average":9.9,"vote_count":90,"width":2000}]}}
+            """#
+            return (Data(payload.utf8), 200)
+        }
+        let catalog = Catalog(credentials: CatalogCredentials(tmdbToken: "sample", tvdbKey: ""), http: http)
+        let info = try await catalog.identify(.placeholder(for: "Film.mkv"))
+        let files: [String] = info.images.compactMap {
+            guard case .remote(let url) = $0 else { return nil }
+            return url.lastPathComponent
+        }
+        XCTAssertEqual(files.first, "titled.jpg")
+        XCTAssertEqual(files.last, "poster.jpg")
+        XCTAssertEqual(files.count, 5)
+        XCTAssertEqual(info.artwork, info.images.first)
+    }
+
     func testMissingBackdropFallsBackToPortraitPoster() async throws {
         let http = CatalogHTTP { request in
             let payload = request.url?.path == "/3/search/movie"
