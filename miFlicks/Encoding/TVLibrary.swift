@@ -18,6 +18,13 @@ enum TVLibrary {
         }
     }
 
+    /// The app's own sandbox entitlements reject the event. System Settings can't fix this.
+    struct SandboxDenied: LocalizedError {
+        var errorDescription: String? {
+            "The sandbox of this miFlicks build does not allow this TV request (-10004). Changing System Settings will not help."
+        }
+    }
+
     static func add(_ url: URL) async throws -> Track {
         try Task.checkCancellation()
         try await launchIfNeeded()
@@ -148,7 +155,8 @@ enum TVLibrary {
                 let code = (error as NSError).code
                 let reason = failure(code: code, fallback: error)
                 if reason is PermissionDenied || code == -1712 { throw reason }
-                lastError = reason
+                // Keep a sandbox refusal visible even if a later query fails differently.
+                if !(lastError is SandboxDenied) { lastError = reason }
             }
         }
         if let lastError { throw lastError }
@@ -172,8 +180,10 @@ enum TVLibrary {
 
     private static func failure(code: Int, fallback: Error) -> Error {
         switch code {
-        case -1743, -1744, -10004:
+        case -1743, -1744:
             return PermissionDenied()
+        case -10004:
+            return SandboxDenied()
         case -1712:
             return ExportFailure("TV took too long to reply. Check your TV library before importing manually.")
         default:

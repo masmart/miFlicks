@@ -339,6 +339,28 @@ final class EncodingTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: job.source), Data("replacement".utf8))
     }
 
+    func testSandboxRefusalIsNotReportedAsAutomationPermission() async throws {
+        let url = URL(fileURLWithPath: "/tmp/clip.m4v")
+        let object = try XCTUnwrap(NSAppleEventDescriptor(descriptorType: DescType(typeObjectSpecifier),
+                                                        data: NSAppleEventDescriptor.record().data))
+        let track = try await TVLibrary.importFile(url) { event, _ in
+            let reply = TVLibrary.addEvent(for: url)
+            if event.eventID == 0x41646420 {
+                reply.setParam(object, forKeyword: AEKeyword(keyDirectObject))
+            } else {
+                reply.setParam(NSAppleEventDescriptor(int32: -10004), forKeyword: AEKeyword(keyErrorNumber))
+            }
+            return reply
+        }
+        do {
+            _ = try await track.location()
+            XCTFail("A refused read must be reported")
+        } catch {
+            XCTAssertTrue(error is TVLibrary.SandboxDenied)
+            XCTAssertFalse(error.localizedDescription.contains("Automation"))
+        }
+    }
+
     func testTVAddEventAndReplyHandling() throws {
         let url = URL(fileURLWithPath: "/tmp/آزمایش \"title\" (1080p HD).m4v")
         let event = TVLibrary.addEvent(for: url)

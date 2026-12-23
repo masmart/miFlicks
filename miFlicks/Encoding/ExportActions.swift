@@ -107,6 +107,8 @@ struct ExportActions {
                 return (url, stamp)
             } catch let error as TVLibrary.PermissionDenied {
                 throw error
+            } catch let error as TVLibrary.SandboxDenied {
+                throw error
             } catch is CancellationError {
                 throw CancellationError()
             } catch {

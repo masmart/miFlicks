@@ -6,6 +6,12 @@
     <true/>
     <key>com.apple.security.automation.apple-events</key>
     <true/>
+    <!-- TV assigns no scripting access group to a file track's location.
+         scripting-targets alone permits Add but rejects that read with -10004. -->
+    <key>com.apple.security.temporary-exception.apple-events</key>
+    <array>
+        <string>com.apple.TV</string>
+    </array>
     <key>com.apple.security.scripting-targets</key>
     <dict>
         <key>com.apple.TV</key>

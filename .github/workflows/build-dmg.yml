@@ -48,6 +48,10 @@ jobs:
             lipo "$binary" -verify_arch arm64 x86_64
           done
           codesign --verify --deep --strict --all-architectures "$app"
+          # Without this entitlement TV accepts imports but hides the imported file.
+          codesign -d --entitlements - --xml "$app" > "$RUNNER_TEMP/entitlements.plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.security.temporary-exception.apple-events:0' "$RUNNER_TEMP/entitlements.plist")" = com.apple.TV
+          test "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.security.app-sandbox' "$RUNNER_TEMP/entitlements.plist")" = true
           stage="$RUNNER_TEMP/payload"
           mkdir -p "$stage" dist
           ditto "$app" "$stage/miFlicks.app"
