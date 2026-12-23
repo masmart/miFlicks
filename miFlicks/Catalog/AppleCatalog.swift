@@ -11,7 +11,7 @@ actor AppleCatalog {
     private struct Response: Decodable { let results: [Record] }
 
     struct Record: Decodable {
-        let collectionId, trackId, trackNumber: Int?
+        let collectionId, trackId, trackNumber, trackTimeMillis: Int?
         let artistName, collectionName, trackName, releaseDate: String?
         let primaryGenreName, contentAdvisoryRating: String?
         let longDescription, shortDescription: String?
@@ -64,7 +64,8 @@ actor AppleCatalog {
             if !show && !query.year.isEmpty && year != query.year { return nil }
             return CatalogHit(source: .apple, kind: query.kind, key: key, title: title, year: year,
                               original: show ? (row.artistName ?? "") : "",
-                              overview: row.longDescription ?? row.shortDescription ?? "", store: row)
+                              overview: row.longDescription ?? row.shortDescription ?? "", store: row,
+                              runtime: show ? nil : row.trackTimeMillis.flatMap { $0 > 0 ? Double($0) / 1000 : nil })
         }
         return CatalogPage(hits: hits)
     }

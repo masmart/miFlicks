@@ -17,15 +17,17 @@ struct MetadataLookupPopover: View {
     @State private var loadingNext = false
 
     private let previous: Metadata
+    private let duration: Double?
     private let catalog: Catalog
     private let apply: (Metadata) -> Void
 
     init(query: String, showsOnly: Bool = false, previous: Metadata = Metadata(name: ""),
-         catalog: Catalog = Catalog(), apply: @escaping (Metadata) -> Void) {
+         duration: Double? = nil, catalog: Catalog = Catalog(), apply: @escaping (Metadata) -> Void) {
         _queryText = State(initialValue: query)
         _kind = State(initialValue: showsOnly ? .series : .movie)
         _language = State(initialValue: catalog.preferences.language)
         self.previous = previous
+        self.duration = duration
         self.catalog = catalog
         self.apply = apply
     }
@@ -176,6 +178,10 @@ struct MetadataLookupPopover: View {
             HStack(spacing: 10) {
                 Text(hit.label).lineLimit(1)
                 Spacer(minLength: 0)
+                if let length = hit.runtimeLabel {
+                    Text(length).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                        .accessibilityLabel("Running time \(length)")
+                }
                 ZStack(alignment: .leading) {
                     Capsule().fill(.primary.opacity(0.10)).frame(width: 44)
                     Capsule().fill(Color.blue).frame(width: 44 * CGFloat(score))
@@ -215,7 +221,7 @@ struct MetadataLookupPopover: View {
             if !catalog.isDemo && !request.trimmed.isEmpty {
                 try await Task.sleep(for: .milliseconds(catalog.provider(for: request.kind) == .apple ? 650 : 325))
             }
-            let matches = try await catalog.searchPage(request, number: 1)
+            let matches = try await catalog.searchPage(request, number: 1, duration: duration)
             try Task.checkCancellation()
             guard request == query else { return }
             hits = matches.hits
@@ -230,12 +236,15 @@ struct MetadataLookupPopover: View {
     @MainActor private func appendPage(to request: CatalogQuery) async {
         let next = page + 1
         do {
-            let response = try await catalog.searchPage(request, number: next)
+            let response = try await catalog.searchPage(request, number: next, duration: duration)
             try Task.checkCancellation()
             guard request == query, loaded == request else { return }
             let seen = Set(hits.map(\.id))
             let additions = response.hits.filter { !seen.contains($0.id) }
-            hits += additions
+            // Merge the new page into the order without moving the highlight to another title.
+            let current = hits.indices.contains(selection) ? hits[selection].id : nil
+            hits = CatalogHit.ranked(hits + additions, for: request, duration: duration)
+            selection = hits.firstIndex { $0.id == current } ?? 0
             page = next
             more = !additions.isEmpty && response.hasMore
         } catch {

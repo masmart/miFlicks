@@ -157,7 +157,8 @@ struct Catalog {
         return page.hits
     }
 
-    func searchPage(_ query: CatalogQuery, number: Int) async throws -> CatalogPage {
+    /// Pass the file's duration in seconds to list the closest movies by running time first.
+    func searchPage(_ query: CatalogQuery, number: Int, duration: Double? = nil) async throws -> CatalogPage {
         guard number > 0 else { throw CatalogError.badResponse }
         var page: CatalogPage
         switch provider(for: query.kind) {
@@ -185,7 +186,11 @@ struct Catalog {
         }
         var seen = Set<String>()
         page.hits = page.hits.filter { seen.insert($0.id).inserted }
-            .sorted { $0.similarity(to: query) > $1.similarity(to: query) }
+        if duration != nil, provider(for: query.kind) == .tmdb, let tmdb {
+            page.hits = await tmdb.addRuntimes(to: page.hits)
+            try Task.checkCancellation()
+        }
+        page.hits = CatalogHit.ranked(page.hits, for: query, duration: duration)
         return page
     }
 

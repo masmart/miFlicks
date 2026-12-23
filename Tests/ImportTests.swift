@@ -55,7 +55,8 @@ final class ImportTests: XCTestCase {
         await item.lookupTask?.value
         XCTAssertEqual(item.id, workspace.selected?.id)
         XCTAssertEqual(item.metadata.name, "Dune")
-        XCTAssertEqual(item.original.metadata.name, "Local title")
+        XCTAssertEqual(item.original.metadata.name, "Dune")
+        XCTAssertEqual(item.embeddedMetadata?.name, "Local title")
         XCTAssertEqual(item.metadata.synopsis, "Remote plot")
         XCTAssertEqual(item.metadata.definition, "HD 720p")
         XCTAssertEqual(item.metadata.comment, "Local comment")
@@ -82,7 +83,8 @@ final class ImportTests: XCTestCase {
             let item = try XCTUnwrap(workspace.items.first)
             await item.lookupTask?.value
             XCTAssertEqual(item.lookupMessage != nil, automatic)
-            XCTAssertEqual(item.metadata.name, "Local title")
+            XCTAssertEqual(item.metadata.name, "Dune")
+            XCTAssertEqual(item.embeddedMetadata?.name, "Local title")
             XCTAssertEqual(item.tracks.count, 3)
             XCTAssertEqual(item.chapters.count, 2)
             XCTAssertFalse(item.loading)

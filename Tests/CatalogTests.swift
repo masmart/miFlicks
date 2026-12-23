@@ -261,6 +261,40 @@ final class CatalogTests: XCTestCase {
         } catch CatalogError.ambiguous {}
     }
 
+    func testManualSearchListsClosestRunningTimeFirst() async throws {
+        let details = CallCounter()
+        let http = CatalogHTTP { request in
+            let url = try XCTUnwrap(request.url)
+            if url.path == "/3/search/movie" {
+                return (Data(#"{"results":[{"id":1,"title":"Drift"},{"id":2,"title":"Drift Away"},{"id":3,"title":"The Drift"},{"id":4,"title":"Drift Two"},{"id":5,"title":"Drift Lost"}]}"#.utf8), 200)
+            }
+            await details.record()
+            let minutes = ["/3/movie/1": "150", "/3/movie/2": "82", "/3/movie/3": "79", "/3/movie/4": "0"]
+            guard let runtime = minutes[url.path] else { return (Data(), 500) }
+            return (Data(#"{"id":\#(url.lastPathComponent),"runtime":\#(runtime)}"#.utf8), 200)
+        }
+        let catalog = Catalog(credentials: CatalogCredentials(tmdbToken: "test", tvdbKey: ""), http: http)
+        let query = CatalogQuery(text: "Drift", kind: .movie, language: .english)
+        // 1:20:00 is 1 minute from 1:19, 2 from 1:22 and 70 from 2:30.
+        let page = try await catalog.searchPage(query, number: 1, duration: 4800)
+        XCTAssertEqual(page.hits.prefix(3).map(\.key), [3, 2, 1])
+        XCTAssertEqual(Set(page.hits.suffix(2).map(\.key)), [4, 5])
+        XCTAssertEqual(page.hits.first?.runtimeLabel, "1:19:00")
+        XCTAssertNil(page.hits.last?.runtimeLabel)
+        let firstCount = await details.count
+        XCTAssertEqual(firstCount, 5)
+
+        // Without a duration the title decides and no extra requests are sent.
+        let titles = try await catalog.searchPage(query, number: 1)
+        XCTAssertEqual(titles.hits.first?.key, 1)
+        let secondCount = await details.count
+        XCTAssertEqual(secondCount, 5)
+        // Known running times are reused. Only the failed one is requested again.
+        _ = try await catalog.searchPage(query, number: 1, duration: 9000)
+        let thirdCount = await details.count
+        XCTAssertEqual(thirdCount, 6)
+    }
+
     func testAppleMovieWithoutTokenAndInMemoryCache() async throws {
         let calls = CallCounter()
         let http = CatalogHTTP { request in

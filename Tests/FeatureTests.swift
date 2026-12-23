@@ -142,7 +142,7 @@ final class FeatureTests: XCTestCase {
         XCTAssertEqual(item.chapters.first?.title, "Renamed")
         XCTAssertEqual(item.tracks.first?.enabled, false)
         XCTAssertEqual(item.output.preset, .hd)
-        XCTAssertEqual(item.original.metadata.name, "Local")
+        XCTAssertEqual(item.original.metadata.name, "Series")
     }
 
     func testSortingGenreAndRepeatableRules() {

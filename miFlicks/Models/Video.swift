@@ -166,6 +166,10 @@ struct VideoDraft {
     var sampleTracks: Bool = false
     var isFile = false
 
+    var seconds: Double? {
+        EncodingPlan.milliseconds(duration).flatMap { $0 > 0 ? Double($0) / 1000 : nil }
+    }
+
     // The local URL stays on QueueItem. Catalog lookups receive only this draft.
     static func placeholder(for filename: String) -> VideoDraft {
         let basename = (filename as NSString).lastPathComponent
@@ -289,7 +293,11 @@ final class QueueItem: Identifiable {
         original.video = file.videoStream
         original.chapterTimes = file.chapters.map(\.time)
         embeddedMetadata = file.embeddedMetadata
+        // Embedded titles often hold a release group or website. Name comes from the
+        // filename; Load Metadata from File still offers the embedded title.
+        let name = original.metadata.name
         file.apply(to: &original.metadata)
+        if name.nonempty != nil { original.metadata.name = name }
         metadata = original.metadata
         tracks = file.tracks
         originalChapters = file.chapters

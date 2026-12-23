@@ -3,6 +3,18 @@ import Foundation
 struct TMDBClient {
     let token: String
     let http: CatalogHTTP
+    private let runtimes = RuntimeCache()
+
+    init(token: String, http: CatalogHTTP) {
+        self.token = token
+        self.http = http
+    }
+
+    private actor RuntimeCache {
+        private var minutes: [Int: Int] = [:]
+        func value(_ id: Int) -> Int? { minutes[id] }
+        func store(_ value: Int, for id: Int) { minutes[id] = value }
+    }
 
     func authenticate() async throws {
         struct Validation: Decodable { let success: Bool }
@@ -24,6 +36,50 @@ struct TMDBClient {
                               overview: entry.overview ?? "")
         }
         return CatalogPage(hits: hits, hasMore: page < min(response.total_pages ?? 1, 500))
+    }
+
+    /// Search results omit running times, so read them from each movie's record.
+    /// A slow or failed request leaves that movie without one instead of failing the search.
+    func addRuntimes(to hits: [CatalogHit], timeout: Duration = .seconds(6)) async -> [CatalogHit] {
+        let ids = hits.filter { $0.kind == .movie }.map(\.key)
+        guard !ids.isEmpty else { return hits }
+        let found = await withTaskGroup(of: (id: Int, minutes: Int?)?.self) { group -> [Int: Int] in
+            var pending = ids.makeIterator()
+            var values: [Int: Int] = [:]
+            var remaining = ids.count
+            func startNext() {
+                guard let id = pending.next() else { return }
+                group.addTask { (id, await runtime(of: id)) }
+            }
+            group.addTask {
+                try? await Task.sleep(for: timeout)
+                return nil
+            }
+            for _ in 0..<8 { startNext() }
+            while remaining > 0, let result = await group.next() {
+                guard let result else { break }
+                remaining -= 1
+                values[result.id] = result.minutes
+                startNext()
+            }
+            group.cancelAll()
+            return values
+        }
+        return hits.map { hit in
+            var hit = hit
+            if hit.kind == .movie, let minutes = found[hit.key] { hit.runtime = Double(minutes) * 60 }
+            return hit
+        }
+    }
+
+    private func runtime(of id: Int) async -> Int? {
+        struct Length: Decodable { let id: Int; let runtime: Int? }
+        if let known = await runtimes.value(id) { return known > 0 ? known : nil }
+        guard let item = try? await http.fetch(Length.self, source: .tmdb, path: "movie/\(id)", token: token),
+              item.id == id else { return nil }
+        let minutes = item.runtime ?? 0
+        await runtimes.store(minutes, for: id)
+        return minutes > 0 ? minutes : nil
     }
 
     func containsAlias(for hit: CatalogHit, matching text: String) async throws -> Bool {

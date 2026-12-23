@@ -262,7 +262,8 @@ struct MetadataInspector: View {
                 let isSeries = target == .show || item.metadata.kind == "TV Show"
                 let query = isSeries ? (item.metadata.show.nonempty ?? item.metadata.name) : item.metadata.name
                 MetadataLookupPopover(query: query, showsOnly: isSeries,
-                                      previous: item.metadata, catalog: catalog) { metadata in
+                                      previous: item.metadata, duration: item.original.seconds,
+                                      catalog: catalog) { metadata in
                     item.replaceMetadata(with: metadata)
                 }
                 .id(catalog.revision)

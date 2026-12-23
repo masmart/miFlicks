@@ -147,6 +147,8 @@ struct CatalogHit: Identifiable {
     var overview = ""
     var sample: MetadataLookup.Match?
     var store: AppleCatalog.Record?
+    /// Running time in seconds, when the provider lists one.
+    var runtime: Double?
     var id: String { "\(source.rawValue)/\(kind.rawValue)/\(key)" }
     var label: String { year.isEmpty ? title : "\(title) (\(year))" }
 
@@ -159,6 +161,26 @@ struct CatalogHit: Identifiable {
            String(title.dropLast(year.count + 2)).comparisonTitle == target { return true }
         // A year-qualified title can omit the catalogue suffix, e.g. "F1.2025".
         return kind == .movie && !query.year.isEmpty && titles.contains(target + " the movie")
+    }
+
+    var runtimeLabel: String? {
+        guard let runtime, runtime >= 60 else { return nil }
+        let minutes = Int((runtime / 60).rounded())
+        return String(format: "%d:%02d", minutes / 60, minutes % 60) + ":00"
+    }
+
+    /// Closest running time first. Titles without one follow, best title match first.
+    static func ranked(_ hits: [CatalogHit], for query: CatalogQuery, duration: Double?) -> [CatalogHit] {
+        let keys = hits.enumerated().map { index, hit -> (distance: Double, score: Double, index: Int) in
+            var distance = Double.infinity
+            if let duration, let runtime = hit.runtime { distance = abs(runtime - duration) }
+            return (distance, hit.similarity(to: query), index)
+        }
+        return keys.sorted {
+            if $0.distance != $1.distance { return $0.distance < $1.distance }
+            if $0.score != $1.score { return $0.score > $1.score }
+            return $0.index < $1.index
+        }.map { hits[$0.index] }
     }
 
     // A display hint based on title overlap, never the provider's user rating.
