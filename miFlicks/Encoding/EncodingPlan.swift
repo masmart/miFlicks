@@ -3,6 +3,9 @@ import Foundation
 /// A snapshot for one run. Only the local encoder receives the source URL.
 struct EncodingPlan {
     let source: URL
+    let sourceStamp: FileStamp?
+    let sharedSource: Bool
+    let exportTitle: String
     let output: OutputOptions
     let video: VideoStream?
     let durationMS: Int?
@@ -13,9 +16,12 @@ struct EncodingPlan {
     let fastStart: Bool
     let largeFile: Bool
 
-    init?(_ item: QueueItem) {
+    init?(_ item: QueueItem, sharedSource: Bool = false) {
         guard let source = item.sourceURL, source.isFileURL else { return nil }
         self.source = source
+        sourceStamp = item.sourceStamp
+        self.sharedSource = sharedSource
+        exportTitle = item.exportTitle
         output = item.output
         video = item.original.video
         durationMS = Self.milliseconds(item.original.duration)

@@ -202,7 +202,10 @@ private struct QueueTile: View {
                           systemImage: result.warnings.isEmpty ? "checkmark.circle.fill" : "exclamationmark.circle")
                 }
                 .buttonStyle(.plain)
-                .help((["Show in Finder", result.url.path] + result.warnings).joined(separator: "\n"))
+                .help((["Show in Finder", result.url.path]
+                       + (result.addedToTV ? ["Added to TV library"] : [])
+                       + (result.sourceTrashed ? ["Original moved to Trash"] : [])
+                       + result.warnings).joined(separator: "\n"))
                 .accessibilityHint("Show in Finder")
             }
         }

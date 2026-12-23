@@ -39,7 +39,7 @@ final class WorkspaceTests: XCTestCase {
         let model = Workspace()
         let ids = model.insert([.film, .film])
         let first = try XCTUnwrap(model.selected)
-        first.output.filename = "alternate.m4v"
+        first.output.titleOverride = "alternate"
         first.metadata.name = "Alternate title"
         first.chapters[0].title = "Opening"
         first.tracks[0].enabled = false
@@ -47,18 +47,21 @@ final class WorkspaceTests: XCTestCase {
         let second = try XCTUnwrap(model.selected)
         XCTAssertEqual(second.id, ids[1])
         XCTAssertEqual(second.metadata.name, "F1")
-        XCTAssertEqual(second.output.filename, "F1.m4v")
+        XCTAssertEqual(second.exportFilename, "F1 (2160p UHD).m4v")
+        XCTAssertNil(second.output.titleOverride)
         XCTAssertEqual(second.chapters[0].title, "Chapter 01")
         XCTAssertTrue(second.tracks[0].enabled)
         model.removeSelection()
         XCTAssertEqual(model.selected?.metadata.name, "Alternate title")
+        XCTAssertEqual(model.selected?.exportFilename, "alternate (2160p UHD).m4v")
         XCTAssertEqual(model.selected?.chapters.first?.title, "Opening")
     }
 
     func testInputsUseOnlyNamesAndHaveNoSampleTracks() {
         let video = QueueItem(.placeholder(for: "my.video.mkv"))
         XCTAssertEqual(video.displayName, "my video")
-        XCTAssertEqual(video.output.filename, "my.video.m4v")
+        XCTAssertEqual(video.exportFilename, "my video.m4v")
+        XCTAssertFalse(video.output.sendToTV)
         XCTAssertTrue(video.tracks.isEmpty)
         XCTAssertTrue(video.chapters.isEmpty)
         XCTAssertFalse(video.output.deleteSource)

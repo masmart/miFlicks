@@ -14,7 +14,8 @@ final class LookupTests: XCTestCase {
         video.metadata = match.metadata(replacing: video.metadata)
         XCTAssertEqual(video.displayName, "F1®")
         XCTAssertEqual(video.metadata.year, "2025")
-        XCTAssertEqual(video.output.filename, "video.m4v")
+        XCTAssertEqual(video.exportFilename, "F1®.m4v")
+        XCTAssertNil(video.output.titleOverride)
         XCTAssertEqual(video.original.metadata.name, "video")
     }
 

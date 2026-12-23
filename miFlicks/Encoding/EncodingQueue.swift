@@ -72,7 +72,9 @@ extension Workspace {
             destinations[item.id] = folder
             folders[key] = folder
         }
-        startEncoding(destinations: destinations, encode: M4VEncoder.encode)
+        startEncoding(destinations: destinations) { job, folder, progress in
+            try await M4VEncoder.encode(job, in: folder, progress: progress)
+        }
     }
 
     @MainActor
@@ -95,8 +97,12 @@ extension Workspace {
             for (index, item) in items.enumerated() {
                 if Task.isCancelled { break }
                 guard let folder = destinations[item.id] else { continue }
-                item.output.filename = M4VFile.name(item.output.filename)
-                guard let job = EncodingPlan(item) else { continue }
+                let shared = item.output.deleteSource && self.items.contains { other in
+                    guard other.id != item.id, !other.sourceTrashed else { return false }
+                    if let lhs = item.sourceStamp, let rhs = other.sourceStamp, lhs.sameFile(as: rhs) { return true }
+                    return item.sourceURL?.standardizedFileURL == other.sourceURL?.standardizedFileURL
+                }
+                guard let job = EncodingPlan(item, sharedSource: shared) else { continue }
                 self.position = index + 1
                 self.currentID = item.id
                 self.progress = job.durationMS == nil ? nil : 0

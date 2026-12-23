@@ -8,7 +8,7 @@ struct ExportFailure: LocalizedError {
 }
 
 enum M4VFile {
-    static func name(_ entry: String) -> String {
+    static func name(_ entry: String, quality: String? = nil) -> String {
         var stem = entry.components(separatedBy: .controlCharacters).joined()
             .replacingOccurrences(of: "/", with: "-")
             .replacingOccurrences(of: "\\", with: "-")
@@ -20,11 +20,35 @@ enum M4VFile {
             stem = String(stem[..<dot]).trimmingCharacters(in: .whitespaces)
         }
         stem = stem.trimmingCharacters(in: CharacterSet(charactersIn: ". "))
-        while stem.utf8.count > 230 { stem.removeLast() }
-        return (stem.isEmpty ? "Video" : stem) + ".m4v"
+        let suffix = quality.map { " (\($0))" } ?? ""
+        if quality != nil {
+            // Pasting a previous export name must not stack resolution labels.
+            stem = stem.replacingOccurrences(
+                of: #"(?i)(?:\s*\(\d{1,5}p (?:SD|HD|QHD|UHD|4K|8K)\))+(?: \(\d+\))?$"#,
+                with: "", options: .regularExpression)
+        }
+        // Leave room for quality, the extension and a collision counter, even in UTF-8.
+        let budget = max(0, 230 - suffix.utf8.count)
+        while stem.utf8.count > budget { stem.removeLast() }
+        return (stem.isEmpty ? "Video" : stem) + suffix + ".m4v"
     }
 
-    static func validate(_ url: URL, largeFile: Bool) async throws {
+    // Use both edges for portrait videos and films with the black bars cropped.
+    static func quality(width: Int, height: Int) -> String? {
+        let long = max(width, height), short = min(width, height)
+        guard short > 0 else { return nil }
+        if long >= 7680 || short >= 4320 { return "4320p 8K" }
+        if long >= 3840 || short >= 2160 { return "2160p UHD" }
+        if long >= 2560 || short >= 1440 { return "1440p QHD" }
+        if long >= 1920 || short >= 1080 { return "1080p HD" }
+        if long >= 1280 || short >= 720 { return "720p HD" }
+        if short >= 576 { return "576p SD" }
+        if long >= 854 || short >= 480 { return "480p SD" }
+        return "\(short)p SD"
+    }
+
+    @discardableResult
+    static func validate(_ url: URL, largeFile: Bool) async throws -> String {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
         let header = try handle.read(upToCount: 12)
@@ -43,6 +67,11 @@ enum M4VFile {
               try await video.load(.timeRange).duration.seconds > 0 else {
             throw ExportFailure("No valid H.264 or HEVC video was written. Check the source and preset.")
         }
+        let size = CMVideoFormatDescriptionGetDimensions(format)
+        guard let label = quality(width: Int(size.width), height: Int(size.height)) else {
+            throw ExportFailure("The video has no valid output dimensions.")
+        }
+        return label
     }
 
     /// The final name is first visible when a complete, validated file can be installed.

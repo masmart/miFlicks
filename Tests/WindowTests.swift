@@ -27,6 +27,36 @@ final class WindowTests: XCTestCase {
     }
 
     @MainActor
+    func testSettingsInspectorAtSidebarWidth() throws {
+        let item = QueueItem(.film)
+        item.metadata.name = "American Sniper"
+        item.output.preset = .fullHD
+        item.output.sendToTV = true
+        let size = NSSize(width: Layout.inspector, height: Layout.height - Layout.toolbar)
+        let view = NSHostingView(rootView: InspectorContent(item: item, tab: .settings)
+            .background(Color(red: 0.90, green: 0.94, blue: 0.93))
+            .preferredColorScheme(.light))
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless],
+                              backing: .buffered, defer: false)
+        window.contentView = view
+        view.setFrameSize(size)
+        view.layoutSubtreeIfNeeded()
+        XCTAssertLessThanOrEqual(view.fittingSize.width, size.width + 1)
+        XCTAssertLessThanOrEqual(view.fittingSize.height, size.height + 1)
+        let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+        let sample = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
+        sample.name = "SettingsInspector"
+        sample.lifetime = .keepAlways
+        add(sample)
+        item.output.customFolder = URL(fileURLWithPath: "/" + String(repeating: "Folder", count: 25))
+        item.metadata.name = String(repeating: "عنوان فیلم", count: 12)
+        view.layoutSubtreeIfNeeded()
+        XCTAssertLessThanOrEqual(view.fittingSize.width, size.width + 1)
+    }
+
+    @MainActor
     func testLookupContentSizesAndArtworkResources() async throws {
         let names = Set(Metadata.Artwork.samples.compactMap(\.imageName))
         XCTAssertEqual(names.count, 5)

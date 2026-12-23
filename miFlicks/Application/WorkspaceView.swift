@@ -29,7 +29,7 @@ struct WorkspaceView: View {
                             InspectorContent(item: item, tab: workspace.inspector)
                                 .id(item.id)
                                 .frame(width: viewport.size.width, height: viewport.size.height)
-                                .disabled(workspace.isEncoding)
+                                .disabled(workspace.isEncoding || item.sourceTrashed)
                         }
                     } else {
                         Text("No Video selected")

@@ -27,16 +27,24 @@ For a quick check, import either file in `Tests/Fixtures`. These two-second blac
 ## Encode to M4V
 
 1. Add real video files and wait for inspection and any automatic lookup to finish. The F1 and TV demo entries have no source video and are skipped.
-2. Choose a preset under **Settings** (⌘1). Edit the filename stem if desired. The **.m4v** suffix is fixed. **Destination → Choose Folder…** sets a folder for one item. The other choices open a folder confirmation when the batch starts, once per destination.
+2. Choose a preset under **Settings** (⌘1). The filename previews the movie title and estimated output quality. Edit just the title, or clear it to follow metadata again. **Destination → Choose Folder…** sets a folder for one item. The other choices open a folder confirmation when the batch starts, once per destination.
 3. Review **Metadata**, **Chapters** and **Tracks**. Click **Start** or press **⌘Return** to encode pending videos in order. Progress is based on encoded timestamps. An unknown duration shows a spinner. **Stop** cancels the current conversion and leaves later items pending.
-4. Click the completed filename under a poster to reveal the M4V in Finder. A failed video shows a reason, and the next video still runs. Start again to retry unfinished videos. Editing a completed entry marks it pending again.
+4. Click the completed filename under a poster to reveal the M4V in Finder. A failed video shows a reason, and the next video still runs. Start again to retry unfinished videos. Editing a completed entry marks it pending again. Entries whose source was moved to Trash are read-only.
 
-All presets create a separate Apple-branded M4V with H.264 or HEVC video. Existing files are kept, including a source with the same name. Collisions produce `Film (2).m4v`, `Film (3).m4v` and so on. The app checks the container brand and video track before publishing the finished file. Allow enough space on the startup disk for one temporary output and on the destination for each completed video.
+All presets create a separate Apple-branded M4V with H.264 or HEVC video. The final name uses the actual encoded dimensions, for example `American Sniper (1080p HD).m4v`. A cropped 1920-wide film is still 1080p HD. For episodes the title includes the show and episode number when available. Existing files are never overwritten. Collisions produce `American Sniper (1080p HD) (2).m4v` and so on. The app checks the container brand and video track before publishing the finished file. Allow enough space on the startup disk for one temporary output and on the destination for each completed video.
 
 - **Apple compatible** encodes HEVC sources as HEVC and other sources as H.264. The HEVC presets use the hvc1 tag. HQ uses a slower, higher quality setting. **Update Metadata** copies compatible H.264/HEVC video and AAC/AC-3/E-AC-3 audio into a new M4V. Use **Apple compatible** for other codecs.
 - Enabled audio is encoded as AAC. Selected text subtitles become MPEG-4 Timed Text. Bitmap subtitles are skipped with a warning. Styling, sample-level forcing and track links do not transfer. If the local inspector cannot parse a container, the encoder tries its first video and all audio, and reports the limitation.
 - Output tags include title, genre, date, synopsis, show and episode numbers when present. Selected online JPEG/PNG artwork is embedded when available. A missing poster produces a warning. Chapter edits must use increasing times within the video. Some inspector-only fields, including cast lists and provider IDs, stay in the queue.
-- **Optimize for Web Streaming** moves the movie index to the front. Disabling **Large File Size Support** rejects outputs over the 32-bit file size limit. Source deletion and automatic TV library import are disabled.
+- **Optimize for Web Streaming** moves the movie index to the front. Disabling **Large File Size Support** rejects outputs over the 32-bit file size limit.
+
+### After a successful export
+
+Both options are off by default and apply to the selected video. The file is saved under its final name before either action runs.
+
+- **Add to TV app** asks TV to import the M4V into its library and waits for a track reference. On first use, grant miFlicks permission to control TV. If needed, review **System Settings → Privacy & Security → Automation**. A failed or unconfirmed import produces a warning. The M4V stays in the destination.
+- **Delete Source Files** moves the original to Trash after verifying the exported file in its destination. It works independently of TV import. An encode or save failure, cancellation before cleanup, a changed source, or another queue entry using the source prevents removal. If Trash is unavailable, the original is kept.
+- Hover over a completed filename to see the actions performed and any warnings.
 
 ## Inspector and queue
 
@@ -59,7 +67,7 @@ Use **Metadata → …** to apply the following actions to one item. The origina
 | Execute Rules for Metadata Change | Fill missing sort keys, remove a leading English article from those keys, and infer year, composer, movie genre ID and episode disc/track numbering where available. |
 | Undo Last Metadata Change | Restore the previous snapshot after a load, merge, rule run, reset or manual match. |
 
-The file actions are disabled when no embedded data is available. Reimport to see changes made to the file by another program. The local TV app library actions are disabled. They are separate from online Apple catalog search.
+The file actions are disabled when no embedded data is available. Reimport to see changes made to the file by another program. The two metadata read actions for the local TV library are disabled. They are separate from the **Add to TV app** export option. Online Apple catalog search also works independently.
 
 ## Providers
 

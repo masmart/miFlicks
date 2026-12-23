@@ -5,6 +5,8 @@ import UniformTypeIdentifiers
 struct ExportResult: Equatable {
     let url: URL
     var warnings: [String] = []
+    var sourceTrashed = false
+    var addedToTV = false
 }
 
 enum M4VEncoder {
@@ -15,7 +17,7 @@ enum M4VEncoder {
 
     static let missingTool = "The built-in encoder is missing or damaged. Rebuild miFlicks from a complete checkout or reinstall the app."
 
-    static func encode(_ job: EncodingPlan, in folder: URL,
+    static func encode(_ job: EncodingPlan, in folder: URL, actions: ExportActions = ExportActions(),
                        progress: @escaping @Sendable (Double) -> Void) async throws -> ExportResult {
         guard let tool else { throw ExportFailure(missingTool) }
         try Task.checkCancellation()
@@ -57,9 +59,10 @@ enum M4VEncoder {
         try await EncoderProcess().run(tool: tool, source: job.source, arguments: args,
                                        durationMS: job.durationMS, scratch: scratch, progress: progress)
         try Task.checkCancellation()
-        try await M4VFile.validate(target, largeFile: job.largeFile)
-        let url = try M4VFile.publish(target, in: folder, filename: job.output.filename)
-        return ExportResult(url: url, warnings: warnings)
+        let quality = try await M4VFile.validate(target, largeFile: job.largeFile)
+        let name = M4VFile.name(job.exportTitle, quality: quality)
+        let url = try M4VFile.publish(target, in: folder, filename: name)
+        return await actions.finish(ExportResult(url: url, warnings: warnings), job: job)
     }
 
     private static func artwork(_ selection: Metadata.Artwork, in folder: URL) async throws -> URL? {

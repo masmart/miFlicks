@@ -84,7 +84,7 @@ final class QueueApplicationDelegate: NSObject, NSApplicationDelegate {
         let alert = NSAlert()
         alert.messageText = workspace.isEncoding ? "Stop encoding and quit miFlicks?" : "miFlicks has unsaved videos."
         alert.informativeText = workspace.isEncoding
-            ? "The current export will be cancelled. Finished M4V files and originals will stay on disk."
+            ? "Unfinished work will stop. Completed M4V files and any sources already moved to Trash will stay where they are."
             : "All unsaved changes will be lost.\nDo you still want to quit?"
         alert.alertStyle = .warning
         let keep = alert.addButton(withTitle: "Don't Quit")
@@ -150,7 +150,7 @@ extension Workspace {
     func chooseFiles() {
         let panel = NSOpenPanel()
         panel.title = "Add Videos to Queue"
-        panel.message = "Read chapters and tracks locally. Automatic lookup searches by title. Your files stay unchanged."
+        panel.message = "Read chapters and tracks locally. Automatic lookup searches by title. Importing leaves your files unchanged."
         panel.prompt = "Add"
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = true

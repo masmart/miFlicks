@@ -31,7 +31,7 @@ struct OutputOptions: Equatable {
     var h264Level: String?
     var destination = "miFlicks Folder"
     var customFolder: URL?
-    var filename: String
+    var titleOverride: String?
     var deleteSource = false
     var sendToTV = false
 }
@@ -231,7 +231,10 @@ struct VideoDraft {
 @Observable
 final class QueueItem: Identifiable {
     let id = UUID()
-    var sourceURL: URL?
+    var sourceURL: URL? {
+        didSet { sourceStamp = sourceURL.flatMap(FileStamp.init) }
+    }
+    private(set) var sourceStamp: FileStamp?
     var exportState: ExportState = .pending
     private(set) var original: VideoDraft
     let filenameMetadata: Metadata
@@ -250,8 +253,13 @@ final class QueueItem: Identifiable {
     var fastStart = false { didSet { if fastStart != oldValue { invalidateExport() } } }
     var largeFile = true { didSet { if largeFile != oldValue { invalidateExport() } } }
 
+    var sourceTrashed: Bool {
+        if case .completed(let result) = exportState { return result.sourceTrashed }
+        return false
+    }
+
     private func invalidateExport() {
-        if exportState != .pending { exportState = .pending }
+        if !sourceTrashed && exportState != .pending { exportState = .pending }
     }
 
     init(_ draft: VideoDraft, loading: Bool = false) {
@@ -259,8 +267,7 @@ final class QueueItem: Identifiable {
         filenameMetadata = VideoDraft.placeholder(for: draft.sourceName).metadata
         self.loading = loading
         metadata = draft.metadata
-        let stem = (draft.sourceName as NSString).deletingPathExtension
-        output = OutputOptions(filename: M4VFile.name(stem + ".m4v"))
+        output = OutputOptions()
         let initialChapters = Chapter.numbered(draft.chapterTimes)
         originalChapters = initialChapters
         chapters = initialChapters

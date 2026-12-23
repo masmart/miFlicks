@@ -19,11 +19,12 @@ struct InspectorContent: View {
 }
 
 struct InspectorScroll<Content: View>: View {
+    var spacing: CGFloat = 37
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 37) {
+            VStack(alignment: .leading, spacing: spacing) {
                 content()
             }
             .padding(.top, 13).padding(.bottom, 22)
@@ -35,14 +36,16 @@ struct InspectorScroll<Content: View>: View {
 
 struct InspectorSection<Content: View>: View {
     let title: String
+    let contentSpacing: CGFloat
     let collapsible: Bool
     var remove: (() -> Void)?
     @State private var expanded: Bool
     @ViewBuilder let content: () -> Content
 
-    init(_ title: String, expanded: Bool? = nil, remove: (() -> Void)? = nil,
+    init(_ title: String, expanded: Bool? = nil, contentSpacing: CGFloat = 21, remove: (() -> Void)? = nil,
          @ViewBuilder content: @escaping () -> Content) {
         self.title = title
+        self.contentSpacing = contentSpacing
         self.collapsible = expanded != nil
         _expanded = State(initialValue: expanded ?? true)
         self.remove = remove
@@ -50,7 +53,7 @@ struct InspectorSection<Content: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 21) {
+        VStack(alignment: .leading, spacing: contentSpacing) {
             HStack(spacing: 0) {
                 if collapsible {
                     Button {
@@ -267,9 +270,10 @@ struct InspectorMenu<Content: View>: View {
 struct Readout: View {
     var label: String
     var value: String
+    var labelWidth: CGFloat = 102
 
     var body: some View {
-        FormRow(label: label) {
+        FormRow(label: label, labelWidth: labelWidth) {
             Text(value).lineLimit(1).truncationMode(.tail).help(value)
                 .accessibilityLabel(label + " " + value)
         }

@@ -129,6 +129,20 @@ extension OutputOptions {
 }
 
 extension QueueItem {
+    var exportTitle: String {
+        if let custom = output.titleOverride?.nonempty { return custom }
+        if metadata.kind == "TV Show", metadata.show.nonempty != nil,
+           metadata.episodeNumber != nil { return displayName }
+        return metadata.name.nonempty ?? filenameMetadata.name.nonempty ?? original.sourceName
+    }
+
+    var exportFilename: String {
+        if case .completed(let result) = exportState { return result.url.lastPathComponent }
+        let size = original.video?.outputSize(limit: output.preset.heightLimit)
+        let quality = size.flatMap { M4VFile.quality(width: $0.width, height: $0.height) }
+        return M4VFile.name(exportTitle, quality: quality)
+    }
+
     var showsAVCOptions: Bool {
         guard let video = original.video else { return false }
         return output.preset != .metadata && output.preset.codec(for: video) == "H.264"
