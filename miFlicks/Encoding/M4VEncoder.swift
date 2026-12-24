@@ -39,7 +39,7 @@ enum M4VEncoder {
 
         let target = scratch.appendingPathComponent("output.m4v")
         let tags = scratch.appendingPathComponent("metadata.txt")
-        let movieTags = try AppleMovieTags(job.metadata)
+        let movieTags = try AppleMovieTags(job.metadata, links: job.trackLinks)
         try job.metadataDocument(reservation: movieTags.reservation).write(to: tags, atomically: true, encoding: .utf8)
         var warnings: [String] = []
         if job.inspectionFailed {

@@ -21,9 +21,13 @@ struct FileInspection {
                 throw CocoaError(.fileReadUnsupportedScheme)
             }
             if ["mkv", "webm"].contains(url.pathExtension.lowercased()) {
-                return try MatroskaReader.read(url)
+                var file = try MatroskaReader.read(url)
+                file.addStereoMixes()
+                return file
             }
-            return try await AssetReader.read(url)
+            var file = try await AssetReader.read(url)
+            file.addStereoMixes()
+            return file
         } catch {
             return FileInspection(warning: "Can’t read embedded tracks or chapters. Check the file format and access.")
         }
@@ -69,11 +73,12 @@ struct FileInspection {
 
     mutating func addTrack(subtitle: Bool, codec: String, language: String?, name: String?,
                            channels: Int = 0, sampleRate: Double = 0, enabled: Bool,
-                           forced: Bool = false, encoding: String = "Unknown") {
+                           forced: Bool = false, encoding: String = "Unknown", bitrate: Double = 0) {
         var labels = [codec]
-        if channels > 0 { labels.append("\(channels) ch") }
-        if sampleRate.isFinite && sampleRate > 0 { labels.append(String(format: "%.0f Hz", sampleRate)) }
+        if channels > 0 { labels.append(Track.layout(channels)) }
         if duration != "—" { labels.append(duration) }
+        if bitrate.isFinite && bitrate >= 1000 { labels.append(String(format: "%.0f kbps", bitrate / 1000)) }
+        if sampleRate.isFinite && sampleRate > 0 { labels.append(String(format: "%.0f Hz", sampleRate)) }
         let kind: Track.Kind = subtitle ? .subtitle : (channels > 2 ? .surround : .stereo)
         let input = labels.joined(separator: ", ")
         var track = Track(kind: kind, input: input, output: subtitle ? "" : input, enabled: enabled,
@@ -81,7 +86,33 @@ struct FileInspection {
         let fallback = channels == 1 ? "Mono Audio" : (channels == 0 ? "Audio Track" : kind.rawValue)
         track.sourceLabel = name?.nonempty ?? (subtitle ? "Subtitle Track" : fallback)
         track.sourceIndex = tracks.filter { ($0.kind == .subtitle) == subtitle }.count
+        track.channels = channels
         tracks.append(track)
+    }
+
+    /// Players without surround support need a stereo track. Add one before each surround track,
+    /// unless the file already has stereo audio in that language.
+    mutating func addStereoMixes() {
+        let commentary = #"(?i)comment|director|descri"#
+        let sources = tracks
+        tracks = sources.flatMap { track -> [Track] in
+            guard track.kind == .surround else { return [track] }
+            var surround = track
+            if track.language != "Unknown", let match = sources.first(where: {
+                $0.kind == .stereo && $0.channels == 2 && $0.language == track.language
+                    && $0.sourceLabel?.range(of: commentary, options: .regularExpression) == nil
+            }) {
+                surround.linkedTrack = match.id
+                return [surround]
+            }
+            var stereo = Track(kind: .stereo, input: track.input, enabled: track.enabled, language: track.language)
+            stereo.sourceLabel = track.sourceLabel == Track.Kind.surround.rawValue ? nil : track.sourceLabel
+            stereo.sourceIndex = track.sourceIndex
+            stereo.channels = track.channels
+            stereo.mixdown = true
+            surround.linkedTrack = stereo.id
+            return [stereo, surround]
+        }
     }
 
     /// Available even when the network is offline. No file URL is retained.

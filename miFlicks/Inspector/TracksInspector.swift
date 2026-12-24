@@ -24,24 +24,25 @@ struct TracksInspector: View {
                     InspectorSection(item.original.video?.name ?? "Video Track") {
                         Readout(label: "Input", value: item.original.stream)
                         Readout(label: "Output", value: item.plannedStream)
-                        if item.showsAVCOptions {
+                        if item.showsAVCOptions, let video = item.original.video {
+                            let avc = item.output.avc(for: video)
                             FormRow(label: "H.264 Profile") {
                                 Choice(label: "H.264 Profile", value: Binding(
-                                    get: { item.output.h264Profile ?? "Automatic" },
-                                    set: { item.output.h264Profile = $0 == "Automatic" ? nil : $0 }
+                                    get: { avc.profile },
+                                    set: { item.output.selectAVC(profile: $0, level: avc.level, for: video) }
                                 ), options: OutputOptions.profiles)
                             }
                             FormRow(label: "H.264 Level") {
                                 Choice(label: "H.264 Level", value: Binding(
-                                    get: { item.output.h264Level ?? "Automatic" },
-                                    set: { item.output.h264Level = $0 == "Automatic" ? nil : $0 }
+                                    get: { avc.level },
+                                    set: { item.output.selectAVC(profile: avc.profile, level: $0, for: video) }
                                 ), options: OutputOptions.levels)
                             }
                         }
                     }
                     ForEach($item.tracks) { $track in
                         let id = track.id
-                        TrackSection(track: $track, siblings: item.tracks, copyAudio: item.output.copiesAudio(track)) {
+                        TrackSection(track: $track, siblings: item.tracks, output: item.output) {
                             item.removeTrack(id: id)
                         }
                         .id(id)
@@ -104,68 +105,75 @@ struct TracksInspector: View {
 private struct TrackSection: View {
     @Binding var track: Track
     let siblings: [Track]
-    let copyAudio: Bool
+    let output: OutputOptions
     let remove: () -> Void
 
     static let languages = CatalogLanguage.allCases.map(\.rawValue) + ["Unknown"]
 
-    private var linkTitle: String {
-        switch track.kind {
-        case .stereo: return "Subtitle Track"
-        case .surround: return "Fallback Track"
-        case .subtitle: return "Forced Track"
-        }
-    }
+    private var surroundOff: Bool { track.kind == .surround && !output.allowsSurround && !output.updatesMetadataOnly }
 
-    private var targets: [Track] {
-        let kind: Track.Kind = track.kind == .surround ? .stereo : .subtitle
-        return siblings.filter { $0.kind == kind && $0.id != track.id }
+    /// Another track with sound must remain before this one can go.
+    private var removable: Bool {
+        track.kind == .subtitle || siblings.contains { $0.kind != .subtitle && $0.id != track.id }
     }
 
     var body: some View {
-        InspectorSection(track.sourceLabel ?? track.kind.rawValue, remove: remove) {
+        InspectorSection(track.title, removeDisabled: !removable, remove: remove) {
             Readout(label: "Input", value: track.input)
             if track.kind != .subtitle {
-                let audio = track.kind == .surround ? "AAC, 384 kbps" : "AAC, 160 kbps"
-                Readout(label: "Output", value: copyAudio ? track.input : audio)
+                Readout(label: "Output", value: output.audioDescription(track, among: siblings))
             } else if track.encoding == "Bitmap" {
                 Readout(label: "Output", value: "Skipped · bitmap subtitles")
             } else {
                 Readout(label: "Output", value: "MPEG-4 Timed Text")
             }
             FormRow(label: "") {
-                Check(label: "Enabled", value: $track.enabled)
+                Check(label: "Enabled", value: surroundOff ? .constant(false) : $track.enabled)
+                    .disabled(surroundOff)
+                    .help(surroundOff ? "This preset has no surround audio." : "")
             }
             FormRow(label: "Language") {
                 Choice(label: "Language", value: $track.language,
                        options: Self.languages.contains(track.language) ? Self.languages : [track.language] + Self.languages)
             }
-            if track.kind == .subtitle {
+            switch track.kind {
+            case .stereo:
+                link("Subtitle Track", $track.subtitleTrack, to: .subtitle)
+            case .surround:
+                link("Fallback Track", $track.linkedTrack, to: .stereo)
+                link("Subtitle Track", $track.subtitleTrack, to: .subtitle)
+            case .subtitle:
                 if track.encoding == "Bitmap" {
-                    Readout(label: "Encoding", value: "Bitmap")
+                    Readout(label: "Text Encoding", value: "Bitmap")
                 } else {
+                    let options = ["Unicode (UTF-8)"] + Track.encodings.keys.sorted()
                     FormRow(label: "Text Encoding") {
                         Choice(label: "Text Encoding", value: $track.encoding,
-                               options: ["Unknown", "Unicode (UTF-8)", "Unicode (UTF-16)", "Arabic (Windows-1256)", "Western (ISO-8859-1)"])
+                               options: options.contains(track.encoding) ? options : [track.encoding] + options)
                     }
+                    .disabled(!track.hasTextEncoding)
+                    .help("Change this if the subtitle text looks garbled.")
                 }
-            }
-            FormRow(label: linkTitle) {
-                Picker(linkTitle, selection: $track.linkedTrack) {
-                    Text("None").tag(nil as UUID?)
-                    ForEach(targets) { target in
-                        Text("\(target.kind.rawValue) (\(target.language))").tag(Optional(target.id))
-                    }
-                }
-                .labelsHidden().pickerStyle(.menu).controlSize(.small)
-                .frame(maxWidth: .infinity)
-                .disabled(targets.isEmpty)
-            }
-            if track.kind == .subtitle {
+                link("Forced Track", $track.linkedTrack, to: .subtitle)
                 FormRow(label: "Forced") {
                     Choice(label: "Forced", value: $track.forced, options: ["No", "Yes", "Some Samples"])
                 }
             }
+        }
+    }
+
+    private func link(_ title: String, _ selection: Binding<UUID?>, to kind: Track.Kind) -> some View {
+        let targets = siblings.filter { $0.kind == kind && $0.id != track.id && $0.encoding != "Bitmap" }
+        return FormRow(label: title) {
+            Picker(title, selection: selection) {
+                Text("None").tag(nil as UUID?)
+                ForEach(targets) { target in
+                    Text("\(target.title) (\(target.language))").tag(Optional(target.id))
+                }
+            }
+            .labelsHidden().pickerStyle(.menu).controlSize(.small)
+            .frame(maxWidth: .infinity)
+            .disabled(targets.isEmpty)
         }
     }
 }

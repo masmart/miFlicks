@@ -149,11 +149,40 @@ struct Track: Identifiable, Equatable {
     var enabled = true
     var language = "English"
     var encoding = "Unicode (UTF-8)"
+    /// The stereo fallback of a surround track, or the forced track of a full subtitle.
     var linkedTrack: UUID?
+    /// The subtitle to show with this audio track.
+    var subtitleTrack: UUID?
     var forced = "No"
     var sourceLabel: String?
     // Ordinal in the source audio or subtitle streams, independent of queue edits.
     var sourceIndex: Int?
+    var channels = 0
+    /// A stereo mix made from a multichannel source, next to its surround track.
+    var mixdown = false
+
+    var codec: String {
+        let name = input.prefix { $0 != "," }
+        return (name.range(of: " (").map { String(name[..<$0.lowerBound]) } ?? String(name))
+    }
+
+    /// The same source track again, with its own identity.
+    func duplicate() -> Track {
+        var copy = Track(kind: kind, input: input, output: output, enabled: enabled, language: language, encoding: encoding)
+        copy.sourceLabel = sourceLabel
+        copy.sourceIndex = sourceIndex
+        copy.channels = channels
+        return copy
+    }
+
+    var title: String {
+        guard let label = sourceLabel?.nonempty, label != kind.rawValue else { return kind.rawValue }
+        return kind.rawValue + " · " + label
+    }
+
+    static func layout(_ channels: Int) -> String {
+        [1: "mono", 2: "stereo", 6: "5.1", 8: "7.1"][channels] ?? "\(channels) ch"
+    }
 
     static func example(_ kind: Kind) -> Track {
         switch kind {
@@ -367,8 +396,9 @@ final class QueueItem: Identifiable {
 
     func removeTrack(id: UUID) {
         tracks.removeAll { $0.id == id }
-        for index in tracks.indices where tracks[index].linkedTrack == id {
-            tracks[index].linkedTrack = nil
+        for index in tracks.indices {
+            if tracks[index].linkedTrack == id { tracks[index].linkedTrack = nil }
+            if tracks[index].subtitleTrack == id { tracks[index].subtitleTrack = nil }
         }
     }
 }

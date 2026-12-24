@@ -152,8 +152,8 @@ struct VideoStream: Equatable {
 }
 
 extension OutputOptions {
-    static let profiles = ["Automatic", "Baseline", "Main", "High"]
-    static let levels = ["Automatic", "3.0", "3.1", "3.2", "4.0", "4.1", "4.2", "5.0", "5.1", "5.2", "6.0", "6.1", "6.2"]
+    static let profiles = ["Baseline", "Main", "High"]
+    static let levels = ["1.0", "1.1", "1.2", "1.3", "2.0", "2.1", "2.2", "3.0", "3.1", "3.2", "4.0", "4.1", "4.2", "5.0", "5.1", "5.2", "6.0", "6.1", "6.2"]
 
     var choice: PresetChoice {
         get { custom.map(PresetChoice.custom) ?? .builtIn(preset) }
@@ -191,7 +191,28 @@ extension OutputOptions {
     }
 
     var encodesSlowly: Bool { highQuality || (custom?.quality ?? 0) >= 0.65 }
-    var allowsSurround: Bool { custom?.surround ?? true }
+    var allowsSurround: Bool { custom?.surround ?? ![.universal, .iPod, .iPhone].contains(preset) }
+
+    /// The profile and level the file will have. A copied video keeps its own.
+    func avc(for video: VideoStream) -> (profile: String, level: String) {
+        if copiesVideo(video), let own = Self.sourceAVC(video) { return own }
+        return (profile, level(for: video))
+    }
+
+    mutating func selectAVC(profile: String, level: String, for video: VideoStream) {
+        h264Profile = nil
+        h264Level = nil
+        // Going back to the untouched values also goes back to copying.
+        guard avc(for: video) != (profile, level) else { return }
+        h264Profile = profile
+        h264Level = level
+    }
+
+    private static func sourceAVC(_ video: VideoStream) -> (profile: String, level: String)? {
+        let parts = video.avcConfiguration?.components(separatedBy: "@") ?? []
+        guard parts.count == 2 else { return nil }
+        return (parts[0], parts[1].contains(".") ? parts[1] : parts[1] + ".0")
+    }
 
     var profile: String { h264Profile ?? (custom == nil ? preset.defaultProfile : "High") }
     func level(for video: VideoStream) -> String { h264Level ?? VideoPreset.level(limit: heightLimit, for: video) }
@@ -220,11 +241,38 @@ extension OutputOptions {
     }
 
     func copiesAudio(_ track: Track) -> Bool {
-        let codec = String(track.input.prefix { $0 != "," })
-        if track.kind == .surround && !allowsSurround { return false }
-        if codec == "AAC" { return true }
-        guard ["Dolby Digital", "Dolby Digital Plus"].contains(codec) else { return false }
-        return custom != nil || ![.universal, .iPod, .iPhone, .iPad, .appleTV].contains(preset)
+        let dolby = ["Dolby Digital", "Dolby Digital Plus"].contains(track.codec)
+        if updatesMetadataOnly { return dolby || track.codec == "AAC" }
+        if track.mixdown { return false }
+        if track.kind == .surround { return dolby && allowsSurround }
+        if track.codec == "AAC" { return true }
+        return dolby && (custom != nil || ![.universal, .iPod, .iPhone, .iPad, .appleTV].contains(preset))
+    }
+
+    /// Tracks that reach the file, in order.
+    func exported(_ tracks: [Track]) -> [Track] {
+        var copied = Set<Int>()
+        return tracks.filter { track in
+            guard track.enabled else { return false }
+            if track.kind == .subtitle { return track.encoding != "Bitmap" }
+            // Without conversion there is no separate stereo mix. Copy each source once.
+            if updatesMetadataOnly { return track.sourceIndex.map { copied.insert($0).inserted } ?? true }
+            guard track.kind == .surround, !allowsSurround else { return true }
+            // Mix down a surround track only if its stereo version is missing.
+            return !tracks.contains { $0.enabled && $0.kind == .stereo && $0.sourceIndex == track.sourceIndex }
+        }
+    }
+
+    func audioDescription(_ track: Track, among tracks: [Track]) -> String {
+        guard !track.enabled || exported(tracks).contains(where: { $0.id == track.id }) else {
+            return updatesMetadataOnly ? "Not needed, the source track is copied" : "Not supported by this preset"
+        }
+        if copiesAudio(track) { return track.input + " · Copy" }
+        if updatesMetadataOnly { return "Can’t be copied to M4V" }
+        if track.kind == .surround && allowsSurround {
+            return "Dolby Digital (AC-3), \(Track.layout(track.channels > 6 || track.channels == 0 ? 6 : track.channels)), 640 kbps"
+        }
+        return "AAC, \(track.channels == 1 ? "mono" : "stereo"), \(custom?.audioBitrate ?? 160) kbps"
     }
 }
 

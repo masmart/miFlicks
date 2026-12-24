@@ -38,16 +38,18 @@ struct InspectorSection<Content: View>: View {
     let title: String
     let contentSpacing: CGFloat
     let collapsible: Bool
+    let removeDisabled: Bool
     var remove: (() -> Void)?
     @State private var expanded: Bool
     @ViewBuilder let content: () -> Content
 
-    init(_ title: String, expanded: Bool? = nil, contentSpacing: CGFloat = 21, remove: (() -> Void)? = nil,
+    init(_ title: String, expanded: Bool? = nil, contentSpacing: CGFloat = 21, removeDisabled: Bool = false, remove: (() -> Void)? = nil,
          @ViewBuilder content: @escaping () -> Content) {
         self.title = title
         self.contentSpacing = contentSpacing
         self.collapsible = expanded != nil
         _expanded = State(initialValue: expanded ?? true)
+        self.removeDisabled = removeDisabled
         self.remove = remove
         self.content = content
     }
@@ -76,7 +78,7 @@ struct InspectorSection<Content: View>: View {
                 }
                 Spacer(minLength: 0)
                 if let remove {
-                    IconButton("minus", "Remove " + title, width: 34, size: 9, action: remove)
+                    IconButton("minus", "Remove " + title, width: 34, size: 9, action: remove).disabled(removeDisabled)
                 }
             }
             .frame(height: 16)

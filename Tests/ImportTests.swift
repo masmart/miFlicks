@@ -18,7 +18,10 @@ final class ImportTests: XCTestCase {
             XCTAssertNotEqual(file.duration, "—", ext)
             XCTAssertEqual(file.chapters.map(\.title), ["Arrival", "پایان"], ext)
             XCTAssertEqual(file.chapters.map(\.time), ["00:00:00.000", "00:00:01.250"], ext)
-            XCTAssertEqual(file.tracks.count, 3, ext)
+            XCTAssertEqual(file.tracks.map(\.kind), [.stereo, .stereo, .surround, .subtitle], ext)
+            XCTAssertEqual(file.tracks.map(\.mixdown), [false, true, false, false], ext)
+            XCTAssertEqual(file.tracks[2].linkedTrack, file.tracks[1].id, ext)
+            XCTAssertTrue(file.tracks[2].input.hasPrefix("AAC, 5.1"), ext)
             XCTAssertEqual(file.tracks.first { $0.kind == .stereo }?.language, "English", ext)
             XCTAssertEqual(file.tracks.first { $0.kind == .surround }?.language, "Persian", ext)
             XCTAssertEqual(file.tracks.first { $0.kind == .subtitle }?.language, "Persian", ext)
@@ -61,7 +64,7 @@ final class ImportTests: XCTestCase {
         XCTAssertEqual(item.metadata.definition, "HD 720p")
         XCTAssertEqual(item.metadata.comment, "Local comment")
         XCTAssertEqual(item.metadata.images.count, 1)
-        XCTAssertEqual(item.tracks.count, 3)
+        XCTAssertEqual(item.tracks.count, 4)
         XCTAssertEqual(item.chapters.count, 2)
         item.chapters[0].title = "Edit"
         XCTAssertEqual(item.originalChapters.first?.title, "Arrival")
@@ -85,7 +88,7 @@ final class ImportTests: XCTestCase {
             XCTAssertEqual(item.lookupMessage != nil, automatic)
             XCTAssertEqual(item.metadata.name, "Dune")
             XCTAssertEqual(item.embeddedMetadata?.name, "Local title")
-            XCTAssertEqual(item.tracks.count, 3)
+            XCTAssertEqual(item.tracks.count, 4)
             XCTAssertEqual(item.chapters.count, 2)
             XCTAssertFalse(item.loading)
             XCTAssertFalse(item.identifying)
@@ -154,7 +157,7 @@ final class ImportTests: XCTestCase {
         await workspace.acceptFolders([root])
         XCTAssertEqual(workspace.items.count, 4)
         for item in workspace.items { await item.lookupTask?.value }
-        XCTAssertTrue(workspace.items.allSatisfy { $0.tracks.count == 3 })
+        XCTAssertTrue(workspace.items.allSatisfy { $0.tracks.count == 4 })
 
         let empty = root.appendingPathComponent("Empty", isDirectory: true)
         try manager.createDirectory(at: empty, withIntermediateDirectories: false)

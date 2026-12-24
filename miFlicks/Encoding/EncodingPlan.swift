@@ -22,6 +22,16 @@ struct VideoColor: Equatable {
     }
 }
 
+extension Track {
+    static let encodings = ["Arabic (Windows-1256)": "CP1256", "Western (Windows-1252)": "CP1252",
+                            "Western (ISO-8859-1)": "ISO-8859-1", "Central European (Windows-1250)": "CP1250",
+                            "Cyrillic (Windows-1251)": "CP1251", "Greek (Windows-1253)": "CP1253",
+                            "Turkish (Windows-1254)": "CP1254", "Hebrew (Windows-1255)": "CP1255"]
+
+    /// Only text subtitles in Matroska can use an older encoding. Other formats define Unicode.
+    var hasTextEncoding: Bool { kind == .subtitle && ["SubRip", "ASS", "SSA"].contains(codec) }
+}
+
 /// A snapshot for one run. Only the local encoder receives the source URL.
 struct EncodingPlan {
     let source: URL
@@ -93,7 +103,14 @@ struct EncodingPlan {
     func arguments(tags: URL, cover: URL?, target: URL) throws -> [String] {
         guard target.pathExtension == "m4v" else { throw ExportFailure("Expected an .m4v destination.") }
         var args = ["-hide_banner", "-nostdin", "-loglevel", "error", "-nostats", "-n",
-                    "-xerror", "-progress", "pipe:1", "-protocol_whitelist", "fd", "-i", "fd:",
+                    "-xerror", "-progress", "pipe:1"]
+        for track in inspectionFailed ? [] : output.exported(tracks) where track.kind == .subtitle && track.hasTextEncoding {
+            // The decoder would otherwise reject or garble text that isn't Unicode.
+            if let code = Track.encodings[track.encoding], let index = track.sourceIndex {
+                args += ["-sub_charenc:s:\(index)", code]
+            }
+        }
+        args += ["-protocol_whitelist", "fd", "-i", "fd:",
                     "-f", "ffmetadata", "-protocol_whitelist", "file", "-i", tags.path]
         if let cover {
             args += ["-f", "image2", "-pattern_type", "none", "-protocol_whitelist", "file", "-i", cover.path]
@@ -170,9 +187,8 @@ struct EncodingPlan {
         }
         var audio = 0, subtitles = 0
         var args: [String] = []
-        for track in tracks where track.enabled {
+        for track in output.exported(tracks) {
             let subtitle = track.kind == .subtitle
-            if subtitle && track.encoding == "Bitmap" { continue }
             guard let input = track.sourceIndex else {
                 throw ExportFailure("A sample track has no source. Remove it before encoding.")
             }
@@ -185,9 +201,7 @@ struct EncodingPlan {
             } else if track.language == "Unknown" {
                 args += ["-metadata:s:\(spec)", "language=und"]
             }
-            if let label = track.sourceLabel {
-                args += ["-metadata:s:\(spec)", "handler_name=" + label]
-            }
+            args += ["-metadata:s:\(spec)", "handler_name=" + (track.sourceLabel?.nonempty ?? track.kind.rawValue)]
             if subtitle {
                 args += ["-c:\(spec)", "mov_text", "-disposition:\(spec)", track.forced == "Yes" ? "forced" : "0"]
                 subtitles += 1
@@ -206,9 +220,33 @@ struct EncodingPlan {
             throw ExportFailure("This audio cannot be copied to M4V. Choose Apple compatible or disable that track.")
         }
         let bitrate = output.custom?.audioBitrate ?? 160
-        guard track.kind == .surround else { return ["-c:\(spec)", "aac", "-b:\(spec)", "\(bitrate)k"] }
-        if output.allowsSurround { return ["-c:\(spec)", "aac", "-b:\(spec)", "384k"] }
-        return ["-c:\(spec)", "aac", "-b:\(spec)", "\(bitrate)k", "-ac:\(spec)", "2"]
+        if track.kind == .surround && output.allowsSurround {
+            // Dolby Digital holds up to 5.1 channels.
+            return ["-c:\(spec)", "ac3", "-b:\(spec)", "640k"] + (track.channels > 6 ? ["-ac:\(spec)", "6"] : [])
+        }
+        let mix = track.kind == .surround || track.channels > 2
+        return ["-c:\(spec)", "aac", "-b:\(spec)", "\(bitrate)k"] + (mix ? ["-ac:\(spec)", "2"] : [])
+    }
+
+    /// References between the exported audio and subtitle tracks, by position after the video.
+    var trackLinks: [TrackLink] {
+        guard !inspectionFailed else { return [] }
+        let exported = output.exported(tracks)
+        func position(_ id: UUID?, _ kind: Track.Kind) -> Int? {
+            id.flatMap { id in exported.firstIndex { $0.id == id && $0.kind == kind } }
+        }
+        return exported.enumerated().flatMap { index, track -> [TrackLink] in
+            var links: [TrackLink] = []
+            if track.kind == .subtitle {
+                if let target = position(track.linkedTrack, .subtitle) { links.append(TrackLink(from: index, to: target, kind: .forced)) }
+                return links
+            }
+            if track.kind == .surround, let target = position(track.linkedTrack, .stereo) {
+                links.append(TrackLink(from: index, to: target, kind: .fallback))
+            }
+            if let target = position(track.subtitleTrack, .subtitle) { links.append(TrackLink(from: index, to: target, kind: .subtitle)) }
+            return links
+        }
     }
 
     static func milliseconds(_ timestamp: String) -> Int? {

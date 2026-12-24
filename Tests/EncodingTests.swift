@@ -531,7 +531,8 @@ final class EncodingTests: XCTestCase {
             if ext == "mp4" { item.metadata.advanced["Encoding Tool"] = tool }
             let job = try XCTUnwrap(EncodingPlan(item))
             let result = try await M4VEncoder.encode(job, in: folder) { _ in }
-            for map in ["0:V:0", "0:a:0", "0:a:1"] {
+            // The surround track becomes Dolby Digital with a stereo mix, so only stereo audio is copied.
+            for map in ["0:V:0", "0:a:0"] {
                 let before = try await streamHash(job.source, map: map, in: folder)
                 let after = try await streamHash(result.url, map: map, in: folder)
                 XCTAssertEqual(before, after, "\(ext) \(map)")
@@ -559,6 +560,91 @@ final class EncodingTests: XCTestCase {
             XCTAssertEqual(reimport.embeddedMetadata?.people[.actors], ["الف & ب", "Actor"])
             XCTAssertEqual(reimport.embeddedMetadata?.people[.directors], ["Director", "Co-director"])
         }
+    }
+
+    func testTrackReferencesReachTheFile() async throws {
+        for fastStart in [false, true] {
+            let folder = try temporaryFolder()
+            let item = try await localItem()
+            item.fastStart = fastStart
+            for index in item.tracks.indices { item.tracks[index].enabled = true }
+            let subtitle = item.tracks[3]
+            var forced = subtitle.duplicate()
+            forced.forced = "Yes"
+            item.tracks.append(forced)
+            item.tracks[1].subtitleTrack = subtitle.id
+            item.tracks[2].subtitleTrack = subtitle.id
+            item.tracks[3].linkedTrack = forced.id
+            let plan = try XCTUnwrap(EncodingPlan(item))
+            XCTAssertEqual(plan.trackLinks.map(\.kind), [.subtitle, .fallback, .subtitle, .forced])
+            let result = try await M4VEncoder.encode(plan, in: folder) { _ in }
+            XCTAssertTrue(result.warnings.isEmpty)
+            let asset = AVURLAsset(url: result.url)
+            let audio = try await asset.loadTracks(withMediaType: .audio)
+            let texts = try await asset.loadTracks(withMediaType: .subtitle)
+            XCTAssertEqual(audio.count, 3)
+            XCTAssertEqual(texts.count, 2)
+            let fallback = try await audio[2].loadAssociatedTracks(ofType: .audioFallback)
+            XCTAssertEqual(fallback.map(\.trackID), [audio[1].trackID])
+            for index in [1, 2] {
+                let follower = try await audio[index].loadAssociatedTracks(ofType: .selectionFollower)
+                XCTAssertEqual(follower.map(\.trackID), [texts[0].trackID])
+            }
+            let only = try await texts[0].loadAssociatedTracks(ofType: .forcedSubtitlesOnly)
+            XCTAssertEqual(only.map(\.trackID), [texts[1].trackID])
+            // Chapters, credits and every sample offset must survive the rewritten header.
+            let file = await FileInspection.read(result.url)
+            XCTAssertEqual(file.chapters.map(\.title), ["Arrival", "پایان"])
+            let before = try await streamHash(plan.source, map: "0:V:0", in: folder)
+            let after = try await streamHash(result.url, map: "0:V:0", in: folder)
+            XCTAssertEqual(before, after)
+            // A disabled target leaves no dangling reference.
+            item.tracks[1].enabled = false
+            item.tracks[3].enabled = false
+            XCTAssertTrue(try XCTUnwrap(EncodingPlan(item)).trackLinks.isEmpty)
+        }
+    }
+
+    func testSubtitleEncodingFixesOldPersianText() async throws {
+        let folder = try temporaryFolder()
+        let tool = try XCTUnwrap(M4VEncoder.tool)
+        let text = "سلام دنيا"
+        var legacy = Data("1\n00:00:00,000 --> 00:00:01,500\n".utf8)
+        legacy.append(try XCTUnwrap(text.data(using: String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(
+            CFStringEncoding(CFStringEncodings.windowsArabic.rawValue))))))
+        let srt = folder.appendingPathComponent("old.srt")
+        try (legacy + Data("\n\n".utf8)).write(to: srt)
+        let origin = try await localItem()
+        let fixture = try XCTUnwrap(origin.sourceURL)
+        let source = folder.appendingPathComponent("Old.mkv")
+        try await EncoderProcess().run(tool: tool, source: fixture, arguments: [
+            "-nostdin", "-loglevel", "error", "-i", fixture.path, "-i", srt.path, "-map", "0:V:0", "-map", "0:a:0",
+            "-map", "1:s:0", "-c", "copy", source.path
+        ], durationMS: nil, scratch: folder, progress: { _ in })
+        let item = QueueItem(.placeholder(for: "Old.mkv"))
+        item.sourceURL = source
+        item.install(await FileInspection.read(source))
+        let index = try XCTUnwrap(item.tracks.firstIndex { $0.kind == .subtitle })
+        XCTAssertTrue(item.tracks[index].hasTextEncoding)
+        item.tracks[index].encoding = "Arabic (Windows-1256)"
+        let result = try await M4VEncoder.encode(XCTUnwrap(EncodingPlan(item)), in: folder) { _ in }
+        XCTAssertNotNil(try Data(contentsOf: result.url).range(of: Data(text.utf8)))
+    }
+
+    func testProfileMenusShowTheResult() {
+        var output = OutputOptions()
+        let video = VideoStream(codec: "H.264", width: 1920, height: 800, avcConfiguration: "High@4.1")
+        XCTAssertTrue(output.copiesVideo(video))
+        XCTAssertEqual(output.avc(for: video).profile, "High")
+        XCTAssertEqual(output.avc(for: video).level, "4.1")
+        output.selectAVC(profile: "Main", level: "4.1", for: video)
+        XCTAssertFalse(output.copiesVideo(video))
+        XCTAssertEqual(output.avc(for: video).profile, "Main")
+        XCTAssertEqual(output.avc(for: video).level, "4.1")
+        output.selectAVC(profile: "High", level: "4.1", for: video)
+        XCTAssertTrue(output.copiesVideo(video), "Choosing the source values again copies the video")
+        XCTAssertEqual(output.avc(for: VideoStream(codec: "H.264", width: 1920, height: 800, avcConfiguration: "Main@4")).level, "4.0")
+        for value in ["3.1", "4.0", "4.2", "5.1"] { XCTAssertTrue(OutputOptions.levels.contains(value)) }
     }
 
     func testHeaderProbeRecoversCompatibleStreamsWhenInspectionFails() async throws {
@@ -745,7 +831,17 @@ final class EncodingTests: XCTestCase {
                 XCTAssertEqual(file.videoStream?.height, preset.heightLimit == 480 ? 480 : 720, preset.rawValue)
                 XCTAssertEqual(file.tags["title"], "A new title")
                 XCTAssertEqual(file.chapters.map(\.title), ["صحنه اول", "پایان"])
-                XCTAssertEqual(file.tracks.filter { $0.kind != .subtitle }.map(\.language), ["Persian"])
+                let sound = file.tracks.filter { $0.kind != .subtitle }
+                XCTAssertEqual(Set(sound.map(\.language)), ["Persian"])
+                if [.metadata, .metadataRename].contains(preset) {
+                    XCTAssertEqual(sound.map(\.codec), ["AAC", "AAC"], "The 5.1 source is copied and offers a new mix")
+                } else if [.universal, .iPod, .iPhone].contains(preset) {
+                    XCTAssertEqual(sound.map(\.codec), ["AAC"], preset.rawValue)
+                    XCTAssertEqual(sound.map(\.channels), [2], preset.rawValue)
+                } else {
+                    XCTAssertEqual(sound.map(\.codec), ["AAC", "Dolby Digital"], preset.rawValue)
+                    XCTAssertEqual(sound.map(\.channels), [2, 6], preset.rawValue)
+                }
                 XCTAssertEqual(file.tracks.filter { $0.kind == .subtitle }.map(\.language), ["Persian"])
                 XCTAssertEqual(try Data(contentsOf: plan.source), before)
                 let expected = preset == .metadata ? "Dune.2021.720p"

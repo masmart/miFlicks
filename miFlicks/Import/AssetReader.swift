@@ -42,6 +42,7 @@ enum AssetReader {
             let language = try? await track.load(.languageCode)
             let enabled = (try? await track.load(.isEnabled)) ?? true
             var channels = 0, sampleRate = 0.0
+            let bitrate = type == .audio ? Double((try? await track.load(.estimatedDataRate)) ?? 0) : 0
             if type == .audio, let format, let description = CMAudioFormatDescriptionGetStreamBasicDescription(format) {
                 channels = Int(description.pointee.mChannelsPerFrame)
                 sampleRate = description.pointee.mSampleRate
@@ -49,7 +50,7 @@ enum AssetReader {
             file.addTrack(subtitle: subtitle, codec: codec, language: tag ?? language, name: name,
                           channels: channels, sampleRate: sampleRate, enabled: enabled,
                           forced: characteristics.contains(.containsOnlyForcedSubtitles),
-                          encoding: codec == "WebVTT" ? "Unicode (UTF-8)" : "Unknown")
+                          encoding: "Unicode (UTF-8)", bitrate: bitrate)
         }
         let languages = Locale.preferredLanguages + ["en", "und"]
         var chapters = try? await asset.loadChapterMetadataGroups(bestMatchingPreferredLanguages: languages)
