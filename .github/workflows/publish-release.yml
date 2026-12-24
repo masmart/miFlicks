@@ -8,12 +8,19 @@ on:
       run_id:
         type: string
         required: true
+      allow_public:
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       run_id:
         description: Run ID of a successful "Build miFlicks DMG" run
         type: string
         required: true
+      allow_public:
+        description: Publish even while the repository is public, although the app contains the catalog keys
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -29,14 +36,15 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       RUN_ID: ${{ inputs.run_id }}
+      ALLOW_PUBLIC: ${{ inputs.allow_public }}
     steps:
       - name: Publish the tested DMG
         shell: bash
         run: |
           set -euo pipefail
           [[ "$RUN_ID" =~ ^[0-9]+$ ]]
-          # The app contains catalog credentials. Never publish it from a public repository.
-          test "$(gh api "repos/$GH_REPO" --jq .private)" = true
+          # The app contains catalog credentials. Publish it from a public repository only on request.
+          test "$ALLOW_PUBLIC" = true || test "$(gh api "repos/$GH_REPO" --jq .private)" = true
 
           run=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID")
           test "$(jq -r .path <<< "$run" | cut -d@ -f1)" = .github/workflows/build-dmg.yml

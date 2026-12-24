@@ -3,6 +3,11 @@ run-name: miFlicks 0.1.${{ github.run_number }} · ${{ github.ref_name }}
 
 on:
   workflow_dispatch:
+    inputs:
+      allow_public:
+        description: Publish even while the repository is public, although the app contains the catalog keys
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -79,6 +84,7 @@ jobs:
     uses: ./.github/workflows/publish-release.yml
     with:
       run_id: ${{ github.run_id }}
+      allow_public: ${{ inputs.allow_public }}
 
   # Local Xcode builds show the version in the project, so move it to the next one.
   next-version:
