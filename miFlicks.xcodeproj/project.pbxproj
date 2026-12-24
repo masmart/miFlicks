@@ -19,6 +19,7 @@
 		A1F11C5500000000000000C1 /* AssetReader.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C5500000000000000C7 /* AssetReader.swift */; };
 		A1F11C5500000000000000C2 /* FileInspection.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C5500000000000000C8 /* FileInspection.swift */; };
 		A1F11C5500000000000000C3 /* MatroskaReader.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C5500000000000000C9 /* MatroskaReader.swift */; };
+		A1F11C55000000000000B101 /* FFmpegReport.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C55000000000000B102 /* FFmpegReport.swift */; };
 		A1F11C550000000000000070 /* ChaptersInspector.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C55000000000000006F /* ChaptersInspector.swift */; };
 		A1F11C550000000000000072 /* Controls.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C550000000000000071 /* Controls.swift */; };
 		A1F11C5500000000000000A0 /* LookupPopovers.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C5500000000000000A7 /* LookupPopovers.swift */; };
@@ -45,6 +46,7 @@
 		A1F11C550000000000000088 /* WorkspaceTests.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1F11C550000000000000087 /* WorkspaceTests.swift */; };
 		A1F11C5500000000000000C5 /* Dune.2021.720p.mkv in Resources */ = { isa = PBXBuildFile; fileRef = A1F11C5500000000000000CB /* Dune.2021.720p.mkv */; };
 		A1F11C5500000000000000C6 /* Dune.2021.720p.mp4 in Resources */ = { isa = PBXBuildFile; fileRef = A1F11C5500000000000000CC /* Dune.2021.720p.mp4 */; };
+		A1F11C55000000000000B103 /* Sample.avi in Resources */ = { isa = PBXBuildFile; fileRef = A1F11C55000000000000B104 /* Sample.avi */; };
 		FFED5658401DF7E462BB883B /* EncoderProcess.swift in Sources */ = { isa = PBXBuildFile; fileRef = 72C1120A44D0C180975BA036 /* EncoderProcess.swift */; };
 		2764B88071C3A59CAFE2D705 /* EncodingPlan.swift in Sources */ = { isa = PBXBuildFile; fileRef = 1602347FE76748496E47D935 /* EncodingPlan.swift */; };
 		324C40C362C83374DF85A865 /* EncodingQueue.swift in Sources */ = { isa = PBXBuildFile; fileRef = 372E6AC50563660AE84A8780 /* EncodingQueue.swift */; };
@@ -87,6 +89,7 @@
 		A1F11C5500000000000000C7 /* AssetReader.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssetReader.swift; sourceTree = "<group>"; };
 		A1F11C5500000000000000C8 /* FileInspection.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileInspection.swift; sourceTree = "<group>"; };
 		A1F11C5500000000000000C9 /* MatroskaReader.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MatroskaReader.swift; sourceTree = "<group>"; };
+		A1F11C55000000000000B102 /* FFmpegReport.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FFmpegReport.swift; sourceTree = "<group>"; };
 		A1F11C55000000000000006F /* ChaptersInspector.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChaptersInspector.swift; sourceTree = "<group>"; };
 		A1F11C550000000000000071 /* Controls.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Controls.swift; sourceTree = "<group>"; };
 		A1F11C5500000000000000A7 /* LookupPopovers.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LookupPopovers.swift; sourceTree = "<group>"; };
@@ -113,6 +116,7 @@
 		A1F11C550000000000000087 /* WorkspaceTests.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceTests.swift; sourceTree = "<group>"; };
 		A1F11C5500000000000000CB /* Dune.2021.720p.mkv */ = { isa = PBXFileReference; lastKnownFileType = file; path = Dune.2021.720p.mkv; sourceTree = "<group>"; };
 		A1F11C5500000000000000CC /* Dune.2021.720p.mp4 */ = { isa = PBXFileReference; lastKnownFileType = file; path = Dune.2021.720p.mp4; sourceTree = "<group>"; };
+		A1F11C55000000000000B104 /* Sample.avi */ = { isa = PBXFileReference; lastKnownFileType = file; path = Sample.avi; sourceTree = "<group>"; };
 		A1F11C550000000000000089 /* miFlicks.app */ = { isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = miFlicks.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A1F11C55000000000000008A /* miFlicksTests.xctest */ = { isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = miFlicksTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		72C1120A44D0C180975BA036 /* EncoderProcess.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EncoderProcess.swift; sourceTree = "<group>"; };
@@ -184,6 +188,7 @@
 				A1F11C5500000000000000C7 /* AssetReader.swift */,
 				A1F11C5500000000000000C8 /* FileInspection.swift */,
 				A1F11C5500000000000000C9 /* MatroskaReader.swift */,
+				A1F11C55000000000000B102 /* FFmpegReport.swift */,
 				786D8102DCA5E71A6EF18844 /* FolderWatcher.swift */,
 			);
 			path = Import;
@@ -242,6 +247,7 @@
 			children = (
 				A1F11C5500000000000000CB /* Dune.2021.720p.mkv */,
 				A1F11C5500000000000000CC /* Dune.2021.720p.mp4 */,
+				A1F11C55000000000000B104 /* Sample.avi */,
 			);
 			path = Fixtures;
 			sourceTree = "<group>";
@@ -407,6 +413,7 @@
 			files = (
 				A1F11C5500000000000000C5 /* Dune.2021.720p.mkv in Resources */,
 				A1F11C5500000000000000C6 /* Dune.2021.720p.mp4 in Resources */,
+				A1F11C55000000000000B103 /* Sample.avi in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -467,6 +474,7 @@
 				A1F11C5500000000000000C1 /* AssetReader.swift in Sources */,
 				A1F11C5500000000000000C2 /* FileInspection.swift in Sources */,
 				A1F11C5500000000000000C3 /* MatroskaReader.swift in Sources */,
+				A1F11C55000000000000B101 /* FFmpegReport.swift in Sources */,
 				4B0EE3184B0B63F7E3B06FD8 /* FolderWatcher.swift in Sources */,
 				A1F11C550000000000000070 /* ChaptersInspector.swift in Sources */,
 				A1F11C550000000000000072 /* Controls.swift in Sources */,

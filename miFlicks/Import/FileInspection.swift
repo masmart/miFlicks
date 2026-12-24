@@ -25,10 +25,19 @@ struct FileInspection {
                 file.addStereoMixes()
                 return file
             }
+            // The system opens AVI and some others but leaves out audio that it cannot play.
+            guard ["mp4", "m4v", "mov"].contains(url.pathExtension.lowercased()) else { throw CocoaError(.fileReadUnsupportedScheme) }
             var file = try await AssetReader.read(url)
             file.addStereoMixes()
             return file
         } catch {
+            guard !Task.isCancelled else { return FileInspection() }
+            // Containers other than MP4 and Matroska always arrive here, and so do unusual or damaged files.
+            ActivityLog.app.write("Reading \(url.lastPathComponent) with FFmpeg. \(error.localizedDescription)")
+            if let log = await M4VEncoder.describe(url), var file = FileInspection(report: log) {
+                file.addStereoMixes()
+                return file
+            }
             return FileInspection(warning: "Can’t read embedded tracks or chapters. Check the file format and access.")
         }
     }

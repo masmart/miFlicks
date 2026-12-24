@@ -88,6 +88,20 @@ enum M4VEncoder {
         return await actions.finish(ExportResult(url: url, warnings: warnings), job: job)
     }
 
+    /// What the encoder logs about a file: its duration, chapters and streams.
+    static func describe(_ source: URL) async -> String? {
+        guard let tool else { return nil }
+        let report = FileManager.default.temporaryDirectory.appendingPathComponent("miFlicks-\(UUID().uuidString).txt")
+        defer { try? FileManager.default.removeItem(at: report) }
+        let options = ["-hide_banner", "-nostdin", "-protocol_whitelist", "fd", "-i", "fd:",
+                       "-map", "0:V:0", "-c", "copy", "-t", "0", "-f", "null", "-"]
+        do {
+            try await EncoderProcess().run(tool: tool, source: source, arguments: options, durationMS: nil,
+                                           scratch: report.deletingLastPathComponent(), report: report, progress: { _ in })
+            return String(decoding: try Data(contentsOf: report), as: UTF8.self)
+        } catch { return nil }
+    }
+
     static func color(of source: URL, tool: URL, scratch: URL) async -> VideoColor {
         let report = scratch.appendingPathComponent("color-\(UUID().uuidString).txt")
         defer { try? FileManager.default.removeItem(at: report) }
