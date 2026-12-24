@@ -113,6 +113,21 @@ struct CatalogPreferences: Codable, Equatable {
     var preferTVDB = false
     var automatic = true
     var useApple = false
+    /// ISO region whose content ratings are used.
+    var country = "US"
+}
+
+extension CatalogPreferences {
+    init(from decoder: Decoder) throws {
+        self.init()
+        let saved = try decoder.container(keyedBy: CodingKeys.self)
+        language = try saved.decode(CatalogLanguage.self, forKey: .language)
+        preferTVDB = try saved.decode(Bool.self, forKey: .preferTVDB)
+        automatic = try saved.decode(Bool.self, forKey: .automatic)
+        useApple = try saved.decode(Bool.self, forKey: .useApple)
+        // Added later. Keep preferences saved without it.
+        country = try saved.decodeIfPresent(String.self, forKey: .country) ?? "US"
+    }
 }
 
 struct CatalogPage {
@@ -207,7 +222,7 @@ struct Catalog {
             return sample.metadata(replacing: previous)
         case .tmdb:
             guard let tmdb else { throw CatalogError.missingKey(.tmdb) }
-            info = try await tmdb.details(hit, language: language, number: episode)
+            info = try await tmdb.details(hit, language: language, number: episode, country: preferences.country)
         case .tvdb:
             guard let tvdb else { throw CatalogError.missingKey(.tvdb) }
             info = try await tvdb.details(hit, language: language, number: episode, dvdOrder: dvd)
@@ -248,9 +263,10 @@ struct Catalog {
 
     func identify(_ draft: VideoDraft) async throws -> Metadata {
         let parsed = MediaTitle.filename(draft.sourceName)
-        guard draft.isFile, !parsed.name.isEmpty, !isDemo else { throw CatalogError.noMatch }
-        var query = CatalogQuery(text: parsed.name, kind: parsed.number == nil ? .movie : .series,
-                                 language: preferences.language, year: parsed.year, number: parsed.number)
+        var query = draft.search ?? CatalogQuery(text: parsed.name, kind: parsed.number == nil ? .movie : .series,
+                                                 language: preferences.language, year: parsed.year, number: parsed.number)
+        query.language = preferences.language
+        guard draft.isFile, !query.trimmed.isEmpty, !isDemo else { throw CatalogError.noMatch }
         // Take the title that the manual search would list first. The user can correct
         // a wrong guess with the magnifier.
         var hits = try await searchPage(query, number: 1, duration: draft.seconds).hits
@@ -259,13 +275,19 @@ struct Catalog {
             hits = try await searchPage(query, number: 1, duration: draft.seconds).hits
         }
         guard let first = hits.first else { throw CatalogError.noMatch }
-        return try await resolve(first, language: query.language, number: parsed.number, previous: draft.metadata)
+        return try await resolve(first, language: query.language, number: query.number, previous: draft.metadata)
     }
 }
 
 extension Metadata {
-    mutating func setImages(_ urls: [URL]) {
+    mutating func setImages(_ urls: [URL], posters portraits: [URL] = []) {
         var seen = Set<URL>()
-        images = urls.filter { seen.insert($0).inserted }.prefix(60).map(Artwork.remote)
+        images = (urls + portraits).filter { seen.insert($0).inserted }.prefix(60).map(Artwork.remote)
+        posters = Set(portraits.map(Artwork.remote)).subtracting(urls.map(Artwork.remote))
+    }
+
+    mutating func preferArtwork(wide: Bool) {
+        guard !wide, let poster = images.first(where: posters.contains) else { return }
+        artwork = poster
     }
 }

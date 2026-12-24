@@ -4,6 +4,9 @@
 <dict>
     <key>com.apple.security.assets.movies.read-write</key>
     <true/>
+    <!-- Reopen the chosen destination and watch folders after a relaunch. -->
+    <key>com.apple.security.files.bookmarks.app-scope</key>
+    <true/>
     <key>com.apple.security.automation.apple-events</key>
     <true/>
     <!-- TV assigns no scripting access group to a file track's location.

@@ -63,7 +63,7 @@ struct EncodingPlan {
     }
 
     private var targetsHEVC: Bool {
-        output.preset.codec(for: video ?? VideoStream(codec: "Unknown")) == "HEVC"
+        output.codec(for: video ?? VideoStream(codec: "Unknown")) == "HEVC"
     }
 
     /// H.264 exports are 8-bit SDR. HEVC keeps the source's depth and HDR.
@@ -112,13 +112,12 @@ struct EncodingPlan {
     }
 
     private func videoOptions() throws -> [String] {
-        let preset = output.preset
         let hevc = targetsHEVC
         var args = ["-tag:v:0", hevc ? "hvc1" : "avc1"]
         if let video, output.copiesVideo(video) {
             return args + ["-c:v:0", "copy"]
         }
-        if preset == .metadata {
+        if output.updatesMetadataOnly {
             throw ExportFailure("Update Metadata needs H.264 or HEVC video. Use Apple compatible to convert this source.")
         }
 
@@ -126,10 +125,9 @@ struct EncodingPlan {
             throw ExportFailure("This Dolby Vision profile 5 video would lose its colors when converted. Use Apple compatible to copy it unchanged.")
         }
 
-        let hq = preset.rawValue.contains(" HQ")
         args += ["-c:v:0", hevc ? "libx265" : "libx264",
-                 "-pix_fmt:v:0", hevc && color.deep ? "yuv420p10le" : "yuv420p", "-preset:v:0", hq ? "slow" : "medium",
-                 "-crf:v:0", hevc ? (hq ? "20" : "24") : (hq ? "17" : "20")]
+                 "-pix_fmt:v:0", hevc && color.deep ? "yuv420p10le" : "yuv420p", "-preset:v:0", output.encodesSlowly ? "slow" : "medium",
+                 "-crf:v:0", String(output.rateFactor(hevc: hevc))]
         if hevc {
             // Dolby Vision data doesn't survive a conversion. The HDR10 or HLG picture does.
             args += ["-x265-params:v:0", "log-level=error", "-dolbyvision:v:0", "0"]
@@ -142,7 +140,7 @@ struct EncodingPlan {
         // Evaluate against decoded dimensions after FFmpeg applies display rotation.
         // Never upscale and use even dimensions for 4:2:0, including odd-sized inputs.
         let ratio: String
-        if let height = preset.heightLimit {
+        if let height = output.heightLimit {
             let width = height == 480 ? 854 : height * 16 / 9
             ratio = "min(1,min(\(width)/max(iw,ih),\(height)/min(iw,ih)))"
         } else {
@@ -204,10 +202,13 @@ struct EncodingPlan {
 
     private func audioOptions(_ track: Track, spec: String) throws -> [String] {
         if output.copiesAudio(track) { return ["-c:\(spec)", "copy"] }
-        guard output.preset != .metadata else {
+        guard !output.updatesMetadataOnly else {
             throw ExportFailure("This audio cannot be copied to M4V. Choose Apple compatible or disable that track.")
         }
-        return ["-c:\(spec)", "aac", "-b:\(spec)", track.kind == .surround ? "384k" : "160k"]
+        let bitrate = output.custom?.audioBitrate ?? 160
+        guard track.kind == .surround else { return ["-c:\(spec)", "aac", "-b:\(spec)", "\(bitrate)k"] }
+        if output.allowsSurround { return ["-c:\(spec)", "aac", "-b:\(spec)", "384k"] }
+        return ["-c:\(spec)", "aac", "-b:\(spec)", "\(bitrate)k", "-ac:\(spec)", "2"]
     }
 
     static func milliseconds(_ timestamp: String) -> Int? {
@@ -216,6 +217,15 @@ struct EncodingPlan {
               let m = Int(parts[1]), (0...59).contains(m), let seconds = Double(parts[2]),
               (0..<60).contains(seconds), seconds.isFinite else { return nil }
         return (h * 3600 + m * 60) * 1000 + Int((seconds * 1000).rounded())
+    }
+
+    /// Apple's HD flag. A smaller export must not claim the resolution of its source.
+    private var hdTag: Int? {
+        guard let tag = ["HD 720p": 1, "HD 1080p": 2, "4K": 3][metadata.definition] else { return nil }
+        guard let size = video?.outputSize(limit: output.heightLimit) else { return tag }
+        let long = max(size.width, size.height), short = min(size.width, size.height)
+        let actual = long >= 3840 || short >= 2160 ? 3 : long >= 1920 || short >= 1080 ? 2 : long >= 1280 || short >= 720 ? 1 : 0
+        return min(tag, actual) > 0 ? min(tag, actual) : nil
     }
 
     func metadataDocument(reservation: String? = nil) throws -> String {
@@ -227,6 +237,7 @@ struct EncodingPlan {
             "media_type": info.kind == "TV Show" ? "10" : "9"
         ]
         fields["lyrics"] = reservation
+        fields["hd_video"] = hdTag.map(String.init)
         if info.kind == "TV Show" {
             fields["show"] = info.show
             if let number = info.episodeNumber {

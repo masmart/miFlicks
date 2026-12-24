@@ -83,7 +83,7 @@ enum M4VEncoder {
         try Task.checkCancellation()
         try movieTags.install(in: target)
         let quality = try await M4VFile.validate(target, largeFile: job.largeFile)
-        let name = M4VFile.name(job.exportTitle, quality: quality)
+        let name = M4VFile.name(job.exportTitle, quality: job.output.keepsSourceName ? nil : quality)
         let url = try M4VFile.publish(target, in: folder, filename: name)
         return await actions.finish(ExportResult(url: url, warnings: warnings), job: job)
     }

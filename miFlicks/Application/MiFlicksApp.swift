@@ -14,9 +14,14 @@ struct MiFlicksApp: App {
                 .preferredColorScheme(.light)
                 .onAppear {
                     appDelegate.workspace = workspace
+                    if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil, workspace.watcher == nil {
+                        workspace.watcher = FolderWatcher(workspace)
+                        workspace.watcher?.start()
+                    }
                     appDelegate.reopenQueue = { [openWindow] in openWindow(id: "queue") }
                 }
                 .environment(\.catalog, workspace.connection.catalog)
+                .environment(\.settings, workspace.settings)
                 .task {
                     if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
                         await workspace.connection.restore()
@@ -64,7 +69,7 @@ struct MiFlicksApp: App {
             }
         }
         Settings {
-            MetadataSettings(connection: workspace.connection)
+            SettingsWindow(workspace: workspace)
         }
     }
 }
@@ -74,7 +79,15 @@ final class QueueApplicationDelegate: NSObject, NSApplicationDelegate {
     weak var workspace: Workspace?
     var reopenQueue: (() -> Void)?
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    // Watch folders only work while the app is open, so closing the window keeps it running.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        workspace?.settings.values.watchFolders.isEmpty ?? true
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if !hasVisibleWindows { reopenQueue?() }
+        return true
+    }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let workspace, workspace.isEncoding || workspace.hasUnsavedVideos else { return .terminateNow }
@@ -132,7 +145,8 @@ private extension InspectorTab {
 
 extension Workspace {
     static func atLaunch(arguments: [String] = CommandLine.arguments) -> Workspace {
-        let model = Workspace()
+        let testing = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        let model = Workspace(settings: AppSettings(defaults: testing ? nil : .standard))
         if arguments.contains("--sample") { model.insert([.film]) }
         if let position = arguments.firstIndex(of: "--tab"), position + 1 < arguments.count,
            let tab = InspectorTab.allCases.first(where: { $0.rawValue.lowercased() == arguments[position + 1].lowercased() }) {
@@ -189,9 +203,14 @@ extension Workspace {
     }
 
     @MainActor
-    private func stageFiles(_ videos: [URL]) {
-        stageInputs(videos.map { (VideoDraft.placeholder(for: $0.lastPathComponent), $0) })
+    @discardableResult
+    private func stageFiles(_ videos: [URL]) -> [UUID] {
+        for video in videos { ActivityLog.app.write("Added \(video.path)") }
+        return stageInputs(videos.map { (VideoDraft.placeholder(for: $0.lastPathComponent), $0) })
     }
+
+    @MainActor
+    func addWatched(_ videos: [URL]) -> [UUID] { stageFiles(videos) }
 
     private static func isVideo(_ url: URL) -> Bool {
         url.isFileURL && videoTypes.contains(url.pathExtension.lowercased())
@@ -236,14 +255,21 @@ extension Workspace {
     }
 
     @MainActor
-    private func stageInputs(_ inputs: [(draft: VideoDraft, url: URL?)]) {
+    @discardableResult
+    private func stageInputs(_ inputs: [(draft: VideoDraft, url: URL?)]) -> [UUID] {
         let ids = insert(inputs.map { $0.draft }, loading: true)
-        guard !ids.isEmpty else { return }
+        guard !ids.isEmpty else { return [] }
         // Limit concurrent lookups within a Finder drop without blocking the first selection.
         var lanes = [Task<Void, Never>?](repeating: nil, count: 3)
         for (offset, item) in items.suffix(ids.count).enumerated() {
             let url = inputs[offset].url
             item.sourceURL = url
+            if url != nil {
+                item.output = settings.defaultOutput
+                item.fastStart = settings.values.optimize
+            }
+            let rules = settings
+            item.metadataUpdated = { RuleEngine.run(.metadata, on: $0, settings: rules) }
             let lane = offset % lanes.count
             let prior = lanes[lane]
             let task = Task<Void, Never> { @MainActor [weak self, weak item] in
@@ -265,6 +291,7 @@ extension Workspace {
                 let catalog = self.connection.catalog
                 let automatic = !catalog.isDemo && catalog.preferences.automatic
                 item.install(file)
+                RuleEngine.load(item, settings: rules)
                 item.identifying = automatic
                 self.finishLoading([item.id])
                 guard automatic else {
@@ -274,7 +301,10 @@ extension Workspace {
                 // Chapters and tracks are editable while the catalog is responding.
                 // A manual metadata edit, queue removal or provider change takes priority.
                 let baseline = item.metadata
-                guard let result = await Self.lookup(item.original, using: catalog), !Task.isCancelled,
+                var draft = item.original
+                draft.metadata = baseline
+                draft.search = item.searchHint
+                guard let result = await Self.lookup(draft, using: catalog), !Task.isCancelled,
                       self.connection.catalog.revision == catalog.revision,
                       item.metadata == baseline else { return }
                 switch result {
@@ -284,7 +314,9 @@ extension Workspace {
                     for (role, names) in baseline.people where info.people[role]?.isEmpty != false {
                         info.people[role] = names
                     }
+                    info.preferArtwork(wide: item.prefersWideArtwork)
                     item.metadata = info
+                    item.metadataUpdated?(item)
                 case .failure(let error):
                     item.lookupMessage = error.localizedDescription
                 }
@@ -292,6 +324,7 @@ extension Workspace {
             item.lookupTask = task
             lanes[lane] = task
         }
+        return ids
     }
 
     // A provider failure belongs to this item. Waiting for the lane must never throw.

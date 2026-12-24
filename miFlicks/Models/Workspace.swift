@@ -4,9 +4,14 @@ import Observation
 @Observable
 final class Workspace {
     let connection: CatalogConnection
+    let settings: AppSettings
+    @ObservationIgnored var watcher: FolderWatcher?
+    /// Watched videos to encode as soon as their details are ready.
+    @ObservationIgnored var automatic: Set<UUID> = []
 
-    init(connection: CatalogConnection = CatalogConnection()) {
+    init(connection: CatalogConnection = CatalogConnection(), settings: AppSettings = AppSettings()) {
         self.connection = connection
+        self.settings = settings
     }
 
     private(set) var items: [QueueItem] = []

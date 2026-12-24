@@ -9,7 +9,7 @@ enum VideoPreset: String, CaseIterable, Identifiable {
     case uhdHQHEVC = "2160p HQ (HEVC)", fullHDHQHEVC = "1080p HQ (HEVC)", hdHQHEVC = "720p HQ (HEVC)"
     case universal = "Universal (Legacy)", iPod = "iPod (Legacy)", iPhone = "iPhone (Legacy)"
     case iPad = "iPad (Legacy)", appleTV = "Apple TV (Legacy)"
-    case metadata = "Update Metadata", avc = "H.264", hevc = "HEVC"
+    case metadata = "Update Metadata", metadataRename = "Update Metadata and Rename", avc = "H.264", hevc = "HEVC"
 
     var id: Self { self }
 
@@ -20,7 +20,7 @@ enum VideoPreset: String, CaseIterable, Identifiable {
         case .iPhone: return "iphone"
         case .iPad: return "ipad"
         case .appleTV: return "appletv.fill"
-        case .metadata: return "tag"
+        case .metadata, .metadataRename: return "tag"
         case .avc, .hevc: return "film"
         case .uhd, .uhdHQ, .uhdHEVC, .uhdHQHEVC: return "4k.tv.fill"
         default: return "tv.fill"
@@ -33,13 +33,13 @@ enum VideoPreset: String, CaseIterable, Identifiable {
         case .fullHD, .fullHDHQ, .fullHDHEVC, .fullHDHQHEVC: return 1080
         case .hd, .hdHQ, .hdHEVC, .hdHQHEVC, .iPad, .appleTV: return 720
         case .sd, .universal, .iPod, .iPhone: return 480
-        case .apple, .metadata, .avc, .hevc: return nil
+        case .apple, .metadata, .metadataRename, .avc, .hevc: return nil
         }
     }
 
     func codec(for source: VideoStream) -> String {
         switch self {
-        case .metadata: return source.codec
+        case .metadata, .metadataRename: return source.codec
         case .apple: return source.codec == "HEVC" ? "HEVC" : "H.264"
         case .hevc, .uhdHEVC, .fullHDHEVC, .hdHEVC, .uhdHQHEVC, .fullHDHQHEVC, .hdHQHEVC:
             return "HEVC"
@@ -55,8 +55,39 @@ enum VideoPreset: String, CaseIterable, Identifiable {
         }
     }
 
-    func defaultLevel(for video: VideoStream) -> String {
-        switch heightLimit ?? min(video.width, video.height) {
+    /// The order used in Settings.
+    static let listed: [VideoPreset] = [.metadata, .metadataRename] + allCases.filter { ![.metadata, .metadataRename].contains($0) }
+
+    var summary: String {
+        switch self {
+        case .metadata: return "Keep the filename and video"
+        case .metadataRename: return "Keep the video, name from title"
+        case .apple: return "Copy compatible video, convert the rest"
+        case .avc: return "H.264 at the original size"
+        case .hevc: return "HEVC at the original size"
+        case .universal, .iPod, .iPhone, .iPad, .appleTV: return "H.264 for older devices"
+        default:
+            let codec = rawValue.contains("HEVC") ? "HEVC" : "H.264"
+            return codec + " up to \(heightLimit ?? 0)p" + (rawValue.contains(" HQ") ? ", higher quality" : "")
+        }
+    }
+
+    /// The same settings as an editable preset, for display and as a starting point for a copy.
+    var template: CustomPreset {
+        var preset = CustomPreset(name: rawValue, details: summary, heightLimit: heightLimit)
+        switch codec(for: VideoStream(codec: "Unknown")) {
+        case "HEVC": preset.codec = .hevc
+        case "H.264" where self != .apple: preset.codec = .h264
+        default: preset.codec = .automatic
+        }
+        let legacy = [.universal, .iPod, .iPhone, .iPad, .appleTV].contains(self)
+        if rawValue.contains(" HQ") { preset.quality = 0.7 }
+        preset.passthrough = !legacy && !rawValue.contains(" HQ")
+        return preset
+    }
+
+    static func level(limit: Int?, for video: VideoStream) -> String {
+        switch limit ?? min(video.width, video.height) {
         case 1...480: return "3.0"
         case 481...720: return video.rate > 30 ? "3.2" : "3.1"
         case 1081...: return video.rate > 30 ? "5.2" : "5.1"
@@ -102,19 +133,19 @@ struct VideoStream: Equatable {
     }
 
     func description(duration: String, output: OutputOptions? = nil) -> String {
-        let target = output?.preset.codec(for: self) ?? codec
+        let target = output?.codec(for: self) ?? codec
         var headline = target
         if target == "H.264" {
-            if let output, output.preset != .metadata {
+            if let output, !output.updatesMetadataOnly {
                 headline += " (\(output.profile)@\(output.level(for: self)))"
             } else if let avcConfiguration {
                 headline += " (\(avcConfiguration))"
             }
         }
-        if output?.preset.rawValue.contains(" HQ") == true { headline += " HQ" }
+        if output?.highQuality == true { headline += " HQ" }
         var values = [headline]
         if duration != "—" { values.append(duration) }
-        if let size = dimensions(limit: output?.preset.heightLimit) { values.append(size) }
+        if let size = dimensions(limit: output?.heightLimit) { values.append(size) }
         if rate.isFinite && rate > 0 { values.append(String(format: "%.2f fps", rate)) }
         return values.joined(separator: ", ")
     }
@@ -124,21 +155,56 @@ extension OutputOptions {
     static let profiles = ["Automatic", "Baseline", "Main", "High"]
     static let levels = ["Automatic", "3.0", "3.1", "3.2", "4.0", "4.1", "4.2", "5.0", "5.1", "5.2", "6.0", "6.1", "6.2"]
 
-    var profile: String { h264Profile ?? preset.defaultProfile }
-    func level(for video: VideoStream) -> String { h264Level ?? preset.defaultLevel(for: video) }
+    var choice: PresetChoice {
+        get { custom.map(PresetChoice.custom) ?? .builtIn(preset) }
+        set {
+            switch newValue {
+            case .builtIn(let value):
+                custom = nil
+                preset = value
+            case .custom(let value): custom = value
+            }
+        }
+    }
+
+    var updatesMetadataOnly: Bool { custom == nil && (preset == .metadata || preset == .metadataRename) }
+    var keepsSourceName: Bool { custom == nil && preset == .metadata && titleOverride?.nonempty == nil }
+    var highQuality: Bool { custom == nil && preset.rawValue.contains(" HQ") }
+
+    var heightLimit: Int? {
+        if let custom { return custom.heightLimit }
+        return preset.heightLimit
+    }
+
+    func codec(for source: VideoStream) -> String {
+        guard let custom else { return preset.codec(for: source) }
+        switch custom.codec {
+        case .automatic: return source.codec == "HEVC" ? "HEVC" : "H.264"
+        case .h264: return "H.264"
+        case .hevc: return "HEVC"
+        }
+    }
+
+    func rateFactor(hevc: Bool) -> Int {
+        if let custom { return custom.rateFactor(hevc: hevc) }
+        return hevc ? (highQuality ? 20 : 24) : (highQuality ? 17 : 20)
+    }
+
+    var encodesSlowly: Bool { highQuality || (custom?.quality ?? 0) >= 0.65 }
+    var allowsSurround: Bool { custom?.surround ?? true }
+
+    var profile: String { h264Profile ?? (custom == nil ? preset.defaultProfile : "High") }
+    func level(for video: VideoStream) -> String { h264Level ?? VideoPreset.level(limit: heightLimit, for: video) }
 
     func copiesVideo(_ input: VideoStream) -> Bool {
-        guard ["H.264", "HEVC"].contains(input.codec), preset.codec(for: input) == input.codec else { return false }
-        switch preset {
-        case .metadata:
-            return true
-        case .apple, .avc, .hevc, .uhd, .fullHD, .hd, .sd, .uhdHEVC, .fullHDHEVC, .hdHEVC:
-            break
-        default:
-            // HQ and legacy presets explicitly change compression or compatibility.
-            return false
-        }
-        if let limit = preset.heightLimit {
+        guard ["H.264", "HEVC"].contains(input.codec), codec(for: input) == input.codec else { return false }
+        if updatesMetadataOnly { return true }
+        if let custom, !custom.passthrough { return false }
+        // HQ and legacy presets explicitly change compression or compatibility.
+        let converting: [VideoPreset] = [.uhdHQ, .fullHDHQ, .hdHQ, .uhdHQHEVC, .fullHDHQHEVC, .hdHQHEVC,
+                                         .universal, .iPod, .iPhone, .iPad, .appleTV]
+        if custom == nil && converting.contains(preset) { return false }
+        if let limit = heightLimit {
             guard let size = input.outputSize(limit: limit),
                   size.width == input.width, size.height == input.height else { return false }
         }
@@ -155,18 +221,17 @@ extension OutputOptions {
 
     func copiesAudio(_ track: Track) -> Bool {
         let codec = String(track.input.prefix { $0 != "," })
+        if track.kind == .surround && !allowsSurround { return false }
         if codec == "AAC" { return true }
         guard ["Dolby Digital", "Dolby Digital Plus"].contains(codec) else { return false }
-        switch preset {
-        case .universal, .iPod, .iPhone, .iPad, .appleTV: return false
-        default: return true
-        }
+        return custom != nil || ![.universal, .iPod, .iPhone, .iPad, .appleTV].contains(preset)
     }
 }
 
 extension QueueItem {
     var exportTitle: String {
         if let custom = output.titleOverride?.nonempty { return custom }
+        if output.keepsSourceName { return (original.sourceName as NSString).deletingPathExtension }
         if metadata.kind == "TV Show", metadata.show.nonempty != nil,
            metadata.episodeNumber != nil { return displayName }
         return metadata.name.nonempty ?? filenameMetadata.name.nonempty ?? original.sourceName
@@ -174,18 +239,19 @@ extension QueueItem {
 
     var exportFilename: String {
         if case .completed(let result) = exportState { return result.url.lastPathComponent }
-        let size = original.video?.outputSize(limit: output.preset.heightLimit)
+        if output.keepsSourceName { return M4VFile.name(exportTitle) }
+        let size = original.video?.outputSize(limit: output.heightLimit)
         let quality = size.flatMap { M4VFile.quality(width: $0.width, height: $0.height) }
         return M4VFile.name(exportTitle, quality: quality)
     }
 
     var showsAVCOptions: Bool {
         guard let video = original.video else { return false }
-        return output.preset != .metadata && output.preset.codec(for: video) == "H.264"
+        return !output.updatesMetadataOnly && output.codec(for: video) == "H.264"
     }
 
     var plannedStream: String {
-        guard let video = original.video, output.preset != .metadata else { return original.stream }
+        guard let video = original.video, !output.updatesMetadataOnly else { return original.stream }
         if output.copiesVideo(video) { return video.description(duration: original.duration) + " · Copy" }
         return video.description(duration: original.duration, output: output)
     }

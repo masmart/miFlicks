@@ -28,6 +28,7 @@ extension EnvironmentValues {
     }
 }
 
+/// Provider keys and lookup options, opened from Settings → Advanced.
 struct MetadataSettings: View {
     let connection: CatalogConnection
     @State private var keys = CatalogCredentials()
@@ -75,16 +76,6 @@ struct MetadataSettings: View {
                             Text(preferences.useApple ? "English titles and episode names. Connect TMDB for artwork and additional languages." : "Offline demo using local samples.")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
-                        if !cleaned.tvdbKey.isEmpty && !cleaned.tmdbToken.isEmpty {
-                            Picker("TV provider", selection: $preferences.preferTVDB) {
-                                Text("TMDB").tag(false)
-                                Text("TheTVDB").tag(true)
-                            }
-                        }
-                        Picker("Metadata language", selection: $preferences.language) {
-                            LanguageOptions()
-                        }
-                        .disabled(cleaned.isEmpty && preferences.useApple)
                         Toggle("Identify videos when added", isOn: $preferences.automatic)
                             .disabled(cleaned.isEmpty && !preferences.useApple)
                     } header: {
@@ -122,7 +113,7 @@ struct MetadataSettings: View {
                 .disabled(busy).padding(16)
             }
         }
-        .frame(width: 550, height: 610)
+        .frame(width: 550, height: 560)
         .task { await load() }
         .onChange(of: keys) { _, _ in message = nil }
     }
@@ -137,7 +128,7 @@ struct MetadataSettings: View {
     @MainActor private func importKeys() {
         let panel = NSOpenPanel()
         panel.title = "Import Keys"
-        panel.message = "Select the .miflickskeys file and enter its unlock code. Click Save in Settings to store the keys in Keychain."
+        panel.message = "Select the .miflickskeys file and enter its unlock code. Click Save to store the keys in Keychain."
         panel.allowedContentTypes = [UTType(filenameExtension: "miflickskeys") ?? .data]
         panel.prompt = "Unlock"
         let code = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))

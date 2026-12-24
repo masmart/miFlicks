@@ -26,6 +26,9 @@ struct FileStamp: Equatable {
         nanoseconds = info.st_mtimespec.tv_nsec
     }
 
+    var byteCount: Int64 { Int64(size) }
+    var historyKey: String { "\(inode)|\(size)" }
+
     func sameFile(as other: FileStamp) -> Bool {
         device == other.device && inode == other.inode
     }

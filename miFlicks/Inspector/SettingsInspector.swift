@@ -2,7 +2,19 @@ import SwiftUI
 
 struct SettingsInspector: View {
     @Bindable var item: QueueItem
+    @Environment(\.settings) private var settings
     private let labelWidth: CGFloat = 84
+
+    // Keep a preset selectable after it was edited or deleted in Settings.
+    private var customChoices: [PresetChoice] {
+        let choices = settings.customChoices
+        guard item.output.custom != nil, !choices.contains(item.output.choice) else { return choices }
+        return choices + [item.output.choice]
+    }
+
+    private var destination: String {
+        item.output.sendToTV ? "TV Library" : item.output.folder?.name ?? "miFlicks Folder"
+    }
 
     private func languages(subtitles: Bool) -> String {
         var seen = Set<String>()
@@ -15,12 +27,16 @@ struct SettingsInspector: View {
         InspectorScroll(spacing: 24) {
             InspectorSection("General", expanded: true, contentSpacing: 12) {
                 FormRow(label: "Preset", labelWidth: labelWidth) {
-                    OutputMenu(label: "Preset", value: item.output.preset.rawValue,
-                               symbol: item.output.preset.symbol) {
-                        Picker("Preset", selection: $item.output.preset) {
+                    OutputMenu(label: "Preset", value: item.output.choice.title,
+                               symbol: item.output.choice.symbol) {
+                        Picker("Preset", selection: $item.output.choice) {
                             ForEach(VideoPreset.allCases) { preset in
                                 if preset == .metadata { Divider() }
-                                Label(preset.rawValue, systemImage: preset.symbol).tag(preset)
+                                Label(preset.rawValue, systemImage: preset.symbol).tag(PresetChoice.builtIn(preset))
+                            }
+                            if !customChoices.isEmpty {
+                                Divider()
+                                ForEach(customChoices) { Label($0.title, systemImage: $0.symbol).tag($0) }
                             }
                         }
                         .pickerStyle(.inline).labelsHidden()
@@ -28,13 +44,22 @@ struct SettingsInspector: View {
                     .help("All presets produce a new .m4v file. See Tracks for codec details.")
                 }
                 FormRow(label: "Destination", labelWidth: labelWidth) {
-                    Label(item.output.sendToTV ? "TV Library" : "~/Movies/miFlicks",
-                          systemImage: item.output.sendToTV ? "tv" : "folder.fill")
-                        .lineLimit(1).truncationMode(.middle).padding(.horizontal, 7)
-                        .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
-                        .background(.black.opacity(0.045), in: RoundedRectangle(cornerRadius: 5))
-                        .help(item.output.sendToTV ? "Send to TV without a separate miFlicks copy."
-                              : "Automatically save in your Movies folder.")
+                    OutputMenu(label: "Destination", value: destination,
+                               symbol: item.output.sendToTV ? "tv" : "folder.fill") {
+                        Button("miFlicks Folder") { item.output.folder = nil }
+                        if let folder = settings.values.folder, folder != item.output.folder {
+                            Button(folder.name) { item.output.folder = folder }
+                        }
+                        Divider()
+                        Button("Choose…") {
+                            if let folder = FolderPanel.choose("Save the exported video in this folder.") {
+                                item.output.folder = folder
+                            }
+                        }
+                    }
+                    .disabled(item.output.sendToTV)
+                    .help(item.output.sendToTV ? "Send to TV without a separate miFlicks copy."
+                          : item.output.folder?.path ?? "~/Movies/miFlicks")
                 }
                 FormRow(label: "Filename", labelWidth: labelWidth) {
                     M4VNameField(item: item)

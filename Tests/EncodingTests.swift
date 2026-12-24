@@ -477,7 +477,7 @@ final class EncodingTests: XCTestCase {
             XCTAssertTrue(args.contains("fd:"))
             XCTAssertFalse(args.contains(plan.source.path))
             let codec = preset.codec(for: try XCTUnwrap(item.original.video))
-            let copy: Set<VideoPreset> = [.apple, .metadata, .avc, .hd, .fullHD, .uhd]
+            let copy: Set<VideoPreset> = [.apple, .metadata, .metadataRename, .avc, .hd, .fullHD, .uhd]
             let encoder = copy.contains(preset) ? "copy" : (codec == "HEVC" ? "libx265" : "libx264")
             XCTAssertEqual(args[try XCTUnwrap(args.firstIndex(of: "-c:v:0")) + 1], encoder, preset.rawValue)
             XCTAssertEqual(args.contains("-filter:v:0"), !copy.contains(preset))
@@ -748,7 +748,8 @@ final class EncodingTests: XCTestCase {
                 XCTAssertEqual(file.tracks.filter { $0.kind != .subtitle }.map(\.language), ["Persian"])
                 XCTAssertEqual(file.tracks.filter { $0.kind == .subtitle }.map(\.language), ["Persian"])
                 XCTAssertEqual(try Data(contentsOf: plan.source), before)
-                let expected = preset.heightLimit == 480 ? "A new title (480p SD)" : "A new title (720p HD)"
+                let expected = preset == .metadata ? "Dune.2021.720p"
+                    : preset.heightLimit == 480 ? "A new title (480p SD)" : "A new title (720p HD)"
                 counts[expected, default: 0] += 1
                 let number = counts[expected, default: 0]
                 let suffix = number == 1 ? "" : " (\(number))"

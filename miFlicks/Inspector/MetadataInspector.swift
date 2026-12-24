@@ -266,7 +266,7 @@ struct MetadataInspector: View {
                 MetadataLookupPopover(query: query, showsOnly: isSeries,
                                       previous: item.metadata, duration: item.original.seconds,
                                       catalog: catalog) { metadata in
-                    item.replaceMetadata(with: metadata)
+                    item.applyMatch(metadata)
                 }
                 .id(catalog.revision)
             }

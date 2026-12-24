@@ -54,6 +54,13 @@
 		505412724311470C9EB34B40 /* ExportActions.swift in Sources */ = { isa = PBXBuildFile; fileRef = DD4936BA26EB4F158D5BD940 /* ExportActions.swift */; };
 		505412724311470C9EB34B41 /* TVLibrary.swift in Sources */ = { isa = PBXBuildFile; fileRef = DD4936BA26EB4F158D5BD941 /* TVLibrary.swift */; };
 		C006294234770E6BCE5AF3D7 /* EncodingTests.swift in Sources */ = { isa = PBXBuildFile; fileRef = E1BDDC72166598915A2EDAB9 /* EncodingTests.swift */; };
+		20658242B27C08562CF6D929 /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70B895FB463A0D6F857AB415 /* AppSettings.swift */; };
+		E6908813AA165C1E5EAC7FDD /* Rules.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B4A1F42033901133722AB5A /* Rules.swift */; };
+		4B0EE3184B0B63F7E3B06FD8 /* FolderWatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 786D8102DCA5E71A6EF18844 /* FolderWatcher.swift */; };
+		874D54FE434B8BAD4349D4F9 /* ActivityLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA09AC3037480435D9AE9197 /* ActivityLog.swift */; };
+		8A29353A08BD747E1297118D /* SettingsWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3215DF7C6A17D28F826F757 /* SettingsWindow.swift */; };
+		9E066F205A735659150CD19C /* RuleSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = C43196550438AA90DD85A851 /* RuleSettings.swift */; };
+		A6980B0C09F359F60DE5EDAE /* SettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09ABFE5A4897B36EED1B95E1 /* SettingsTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -117,6 +124,13 @@
 		DD4936BA26EB4F158D5BD940 /* ExportActions.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExportActions.swift; sourceTree = "<group>"; };
 		DD4936BA26EB4F158D5BD941 /* TVLibrary.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVLibrary.swift; sourceTree = "<group>"; };
 		E1BDDC72166598915A2EDAB9 /* EncodingTests.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EncodingTests.swift; sourceTree = "<group>"; };
+		70B895FB463A0D6F857AB415 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
+		8B4A1F42033901133722AB5A /* Rules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Rules.swift; sourceTree = "<group>"; };
+		786D8102DCA5E71A6EF18844 /* FolderWatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderWatcher.swift; sourceTree = "<group>"; };
+		FA09AC3037480435D9AE9197 /* ActivityLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityLog.swift; sourceTree = "<group>"; };
+		A3215DF7C6A17D28F826F757 /* SettingsWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsWindow.swift; sourceTree = "<group>"; };
+		C43196550438AA90DD85A851 /* RuleSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuleSettings.swift; sourceTree = "<group>"; };
+		09ABFE5A4897B36EED1B95E1 /* SettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -141,6 +155,9 @@
 			isa = PBXGroup;
 			children = (
 				A1F11C5500000000000000B7 /* MetadataSettings.swift */,
+				C43196550438AA90DD85A851 /* RuleSettings.swift */,
+				A3215DF7C6A17D28F826F757 /* SettingsWindow.swift */,
+				FA09AC3037480435D9AE9197 /* ActivityLog.swift */,
 				A1F11C550000000000000068 /* MiFlicksApp.swift */,
 				A1F11C55000000000000006A /* WorkspacePreviews.swift */,
 				A1F11C55000000000000006C /* WorkspaceView.swift */,
@@ -167,6 +184,7 @@
 				A1F11C5500000000000000C7 /* AssetReader.swift */,
 				A1F11C5500000000000000C8 /* FileInspection.swift */,
 				A1F11C5500000000000000C9 /* MatroskaReader.swift */,
+				786D8102DCA5E71A6EF18844 /* FolderWatcher.swift */,
 			);
 			path = Import;
 			sourceTree = "<group>";
@@ -192,6 +210,8 @@
 				62EC2DA7B26472E7034E2035 /* MetadataActions.swift */,
 				3104E818E4BFA23CE2E78D6A /* VideoOutput.swift */,
 				A1F11C55000000000000007C /* Workspace.swift */,
+				8B4A1F42033901133722AB5A /* Rules.swift */,
+				70B895FB463A0D6F857AB415 /* AppSettings.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -260,6 +280,7 @@
 				A1F11C550000000000000085 /* WindowTests.swift */,
 				4F0F3A5BE55C353A0C84BDB2 /* FeatureTests.swift */,
 				A1F11C550000000000000087 /* WorkspaceTests.swift */,
+				09ABFE5A4897B36EED1B95E1 /* SettingsTests.swift */,
 				A1F11C5500000000000000CE /* Fixtures */,
 			);
 			path = Tests;
@@ -423,6 +444,9 @@
 			buildActionMask = 2147483647;
 			files = (
 				A1F11C5500000000000000AE /* MetadataSettings.swift in Sources */,
+				9E066F205A735659150CD19C /* RuleSettings.swift in Sources */,
+				8A29353A08BD747E1297118D /* SettingsWindow.swift in Sources */,
+				874D54FE434B8BAD4349D4F9 /* ActivityLog.swift in Sources */,
 				A1F11C550000000000000069 /* MiFlicksApp.swift in Sources */,
 				A1F11C55000000000000006B /* WorkspacePreviews.swift in Sources */,
 				A1F11C55000000000000006D /* WorkspaceView.swift in Sources */,
@@ -443,6 +467,7 @@
 				A1F11C5500000000000000C1 /* AssetReader.swift in Sources */,
 				A1F11C5500000000000000C2 /* FileInspection.swift in Sources */,
 				A1F11C5500000000000000C3 /* MatroskaReader.swift in Sources */,
+				4B0EE3184B0B63F7E3B06FD8 /* FolderWatcher.swift in Sources */,
 				A1F11C550000000000000070 /* ChaptersInspector.swift in Sources */,
 				A1F11C550000000000000072 /* Controls.swift in Sources */,
 				A1F11C5500000000000000A0 /* LookupPopovers.swift in Sources */,
@@ -454,6 +479,8 @@
 				0710AA652F04FB0C1D9EC560 /* MetadataActions.swift in Sources */,
 				1911781AFF26641B008629A9 /* VideoOutput.swift in Sources */,
 				A1F11C55000000000000007D /* Workspace.swift in Sources */,
+				E6908813AA165C1E5EAC7FDD /* Rules.swift in Sources */,
+				20658242B27C08562CF6D929 /* AppSettings.swift in Sources */,
 				A1F11C550000000000000080 /* QueueView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -469,6 +496,7 @@
 				A1F11C550000000000000086 /* WindowTests.swift in Sources */,
 				2FC2512ED2ED464041F1FF13 /* FeatureTests.swift in Sources */,
 				A1F11C550000000000000088 /* WorkspaceTests.swift in Sources */,
+				A6980B0C09F359F60DE5EDAE /* SettingsTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

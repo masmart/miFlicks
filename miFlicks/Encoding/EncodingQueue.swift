@@ -32,6 +32,15 @@ extension OutputOptions {
         // Such files must outlive the app and must never be in a temp directory.
         movies.appendingPathComponent(sendToTV ? "TV/miFlicks Imports" : "miFlicks", isDirectory: true)
     }
+
+    /// Never fall back to another folder silently. The user expects the video in the one they chose.
+    func destination(in movies: URL) throws -> URL {
+        guard !sendToTV, let folder else { return exportFolder(in: movies) }
+        guard let url = folder.resolve() else {
+            throw ExportFailure("The destination “\(folder.name)” is not available. Connect its disk or choose another folder.")
+        }
+        return url
+    }
 }
 
 extension Workspace {
@@ -43,6 +52,11 @@ extension Workspace {
             stopEncoding()
             return
         }
+        beginEncoding()
+    }
+
+    @MainActor
+    func beginEncoding(only ids: Set<UUID>? = nil) {
         guard canStart else { return }
         guard M4VEncoder.tool != nil else {
             encodingMessage = M4VEncoder.missingTool
@@ -52,15 +66,15 @@ extension Workspace {
             encodingMessage = "Could not locate your Movies folder."
             return
         }
-        startEncoding(in: movies) { job, folder, progress in
+        startEncoding(in: movies, only: ids) { job, folder, progress in
             try await M4VEncoder.encode(job, in: folder, progress: progress)
         }
     }
 
     @MainActor
-    func startEncoding(in movies: URL, encode: @escaping Encode) {
+    func startEncoding(in movies: URL, only ids: Set<UUID>? = nil, encode: @escaping Encode) {
         guard canStart else { return }
-        let items = pendingItems
+        let items = pendingItems.filter { ids?.contains($0.id) ?? true }
         guard let first = items.first else { return }
         encodingMessage = nil
         batchCount = items.count
@@ -76,7 +90,6 @@ extension Workspace {
             var issues: [String] = []
             for (index, item) in items.enumerated() {
                 if Task.isCancelled { break }
-                let folder = item.output.exportFolder(in: movies)
                 let shared = item.output.deleteSource && self.items.contains { other in
                     guard other.id != item.id, !other.sourceTrashed else { return false }
                     if let lhs = item.sourceStamp, let rhs = other.sourceStamp, lhs.sameFile(as: rhs) { return true }
@@ -89,12 +102,16 @@ extension Workspace {
                 item.exportState = .encoding
                 let id = item.id
                 do {
-                    let result = try await encode(job, folder) { [weak self] value in
+                    let folder = try item.output.destination(in: movies)
+                    var result = try await encode(job, folder) { [weak self] value in
                         Task { @MainActor [weak self] in
                             guard let self, self.currentID == id, !self.stopping else { return }
                             self.progress = min(1, max(self.progress ?? 0, value))
                         }
                     }
+                    result = RuleEngine.finish(result, item: item, folder: folder, settings: self.settings)
+                    self.watcher?.ignore(result.url)
+                    ActivityLog.app.write("Saved \(result.url.path) " + result.warnings.joined(separator: " "))
                     // If an outstanding inspector action changed the draft, keep it unsaved.
                     if item.exportState == .encoding { item.exportState = .completed(result) }
                     if !result.warnings.isEmpty {
@@ -106,6 +123,7 @@ extension Workspace {
                         break
                     }
                     item.exportState = .failed(error.localizedDescription)
+                    ActivityLog.app.write("Failed \(job.source.path). \(error.localizedDescription)")
                     issues.append(job.source.lastPathComponent + "\n" + error.localizedDescription)
                 }
             }

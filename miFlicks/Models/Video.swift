@@ -27,8 +27,19 @@ struct OutputOptions: Equatable {
             }
         }
     }
+    /// Takes priority over the built-in preset. A copy, so later edits in Settings don't change queued videos.
+    var custom: CustomPreset? {
+        didSet {
+            if custom != oldValue {
+                h264Profile = nil
+                h264Level = nil
+            }
+        }
+    }
     var h264Profile: String?
     var h264Level: String?
+    /// The miFlicks folder in Movies when nil.
+    var folder: FolderBookmark?
     var titleOverride: String?
     var deleteSource = false
     var sendToTV = false
@@ -63,6 +74,8 @@ struct Metadata: Equatable {
     var definition = ""
     var artwork: Artwork = .none
     var images: [Artwork] = []
+    /// Which of the images are portrait posters.
+    var posters: Set<Artwork> = []
     var source: MetadataSource?
     var catalogID: String?
     var storeLink: URL?
@@ -165,6 +178,8 @@ struct VideoDraft {
     var video: VideoStream?
     var sampleTracks: Bool = false
     var isFile = false
+    /// Set when a rule read the title differently from the filename.
+    var search: CatalogQuery?
 
     var seconds: Double? {
         EncodingPlan.milliseconds(duration).flatMap { $0 > 0 ? Double($0) / 1000 : nil }
@@ -244,6 +259,10 @@ final class QueueItem: Identifiable {
     private(set) var fileWarning: String?
     private(set) var embeddedMetadata: Metadata?
     private(set) var previousMetadata: Metadata?
+    @ObservationIgnored var prefersWideArtwork = true
+    @ObservationIgnored var searchHint: CatalogQuery?
+    /// Runs the user's rules after a catalog match.
+    @ObservationIgnored var metadataUpdated: ((QueueItem) -> Void)?
     var identifying = false
     var loading: Bool
     var lookupMessage: String?
@@ -311,6 +330,14 @@ final class QueueItem: Identifiable {
         guard updated != metadata else { return }
         previousMetadata = metadata
         metadata = updated
+    }
+
+    /// A title picked by hand in the search popover.
+    func applyMatch(_ match: Metadata) {
+        var match = match
+        if match.catalogID != metadata.catalogID { match.preferArtwork(wide: prefersWideArtwork) }
+        replaceMetadata(with: match)
+        metadataUpdated?(self)
     }
 
     func undoMetadataChange() {

@@ -132,5 +132,6 @@ extension QueueItem {
         var updated = metadata
         updated.applyRules()
         replaceMetadata(with: updated)
+        metadataUpdated?(self)
     }
 }

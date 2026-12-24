@@ -120,9 +120,8 @@ actor TVDBClient {
         }.map { $0.element }
         let wide = candidates.filter { ($0.width ?? 0) > ($0.height ?? 0) }
         images += wide.compactMap { image($0.image) }
-        if let url = image(series.image) { images.append(url) }
-        images += candidates.compactMap { image($0.image) }
-        info.setImages(images)
+        let posters = [image(series.image)].compactMap { $0 } + candidates.compactMap { image($0.image) }
+        info.setImages(images, posters: posters)
         return info
     }
 

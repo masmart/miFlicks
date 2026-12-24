@@ -82,7 +82,8 @@ struct TMDBClient {
         return minutes > 0 ? minutes : nil
     }
 
-    func details(_ hit: CatalogHit, language: CatalogLanguage, number: EpisodeNumber?) async throws -> Metadata {
+    func details(_ hit: CatalogHit, language: CatalogLanguage, number: EpisodeNumber?,
+                 country: String = "US") async throws -> Metadata {
         let movie = hit.kind == .movie
         let path = (movie ? "movie/" : "tv/") + String(hit.key)
         let includes = movie ? "credits,images,release_dates" : "credits,images,content_ratings"
@@ -120,11 +121,16 @@ struct TMDBClient {
             info.rating = Int((min(10, value) / 2).rounded())
         }
         if movie {
-            let us = item.release_dates?.results.first { $0.iso_3166_1 == "US" }
-            info.contentRating = us?.release_dates.compactMap { $0.certification?.nonempty }.first ?? "None"
+            let ratings = [country, "US"].compactMap { code in
+                item.release_dates?.results.first { $0.iso_3166_1 == code }?
+                    .release_dates.compactMap { $0.certification?.nonempty }.first
+            }
+            info.contentRating = ratings.first ?? "None"
         } else {
-            let us = item.content_ratings?.results.first { $0.iso_3166_1 == "US" }
-            info.contentRating = us?.rating?.nonempty ?? "None"
+            let ratings = [country, "US"].compactMap { code in
+                item.content_ratings?.results.first { $0.iso_3166_1 == code }?.rating?.nonempty
+            }
+            info.contentRating = ratings.first ?? "None"
         }
         let crew = (episode?.credits?.crew ?? []) + (item.credits?.crew ?? [])
         let cast = (item.credits?.cast ?? []) + (episode?.credits?.cast ?? []) + (episode?.credits?.guest_stars ?? [])
@@ -143,7 +149,7 @@ struct TMDBClient {
         let sceneURLs = stills.prefix(8).compactMap { image($0, size: "w300") }
         let wideURLs = backdrops.prefix(30).compactMap { image($0, size: "w780") }
         let posterURLs = posters.prefix(24).compactMap { image($0, size: "w500") }
-        info.setImages(sceneURLs + wideURLs + posterURLs)
+        info.setImages(sceneURLs + wideURLs, posters: posterURLs)
         return info
     }
 
