@@ -280,8 +280,7 @@ extension QueueItem {
     var exportTitle: String {
         if let custom = output.titleOverride?.nonempty { return custom }
         if output.keepsSourceName { return (original.sourceName as NSString).deletingPathExtension }
-        if metadata.kind == "TV Show", metadata.show.nonempty != nil,
-           metadata.episodeNumber != nil { return displayName }
+        if metadata.kind == "TV Show", metadata.show.nonempty != nil { return displayName }
         return metadata.name.nonempty ?? filenameMetadata.name.nonempty ?? original.sourceName
     }
 

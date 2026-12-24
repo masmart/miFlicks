@@ -268,8 +268,11 @@ struct EncodingPlan {
 
     func metadataDocument(reservation: String? = nil) throws -> String {
         let info = metadata
+        // Players show an empty title as blank. Name an unknown episode by its number.
+        let title = info.kind == "TV Show" && info.name.nonempty == nil
+            ? info.episodeNumber.map { "Episode \($0.episode)" } ?? info.show : info.name
         var fields = [
-            "title": info.name, "date": info.releaseDate.nonempty ?? info.year,
+            "title": title, "date": info.releaseDate.nonempty ?? info.year,
             "genre": info.genre, "comment": info.comment, "description": info.tagline.nonempty ?? info.synopsis,
             "synopsis": info.synopsis, "copyright": info.advanced["Copyright"] ?? "",
             "media_type": info.kind == "TV Show" ? "10" : "9"

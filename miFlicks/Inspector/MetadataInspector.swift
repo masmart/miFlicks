@@ -124,7 +124,7 @@ struct MetadataInspector: View {
         }
         searchRow(.name, value: $item.metadata.name)
         searchRow(.show, value: $item.metadata.show)
-        pick("Video Kind", $item.metadata.kind, ["Movie", "TV Show", "Music Video", "Home Video", "Short Film"])
+        pick("Video Kind", Binding(get: { item.metadata.kind }, set: { item.metadata.changeKind(to: $0) }), ["Movie", "TV Show", "Music Video", "Home Video", "Short Film"])
         text("Season Number", $item.metadata.season)
         text("Episode Number", $item.metadata.episode)
         text("Tagline", $item.metadata.tagline)
@@ -138,7 +138,7 @@ struct MetadataInspector: View {
         row("Rating") { Stars(label: "Rating", value: $item.metadata.rating) }
         pick("Genre", $item.metadata.genre, ["", "Action", "Adventure", "Animation", "Comedy", "Crime",
                                              "Documentary", "Drama", "Family", "Fantasy", "Horror", "Romance", "Sci-Fi", "Thriller"])
-        pick("Content Rating", $item.metadata.contentRating, ["None", "G", "PG", "PG-13", "R", "NC-17", "TV-PG", "TV-14", "TV-MA"])
+        pick("Content Rating", $item.metadata.contentRating, ["None", "G", "PG", "PG-13", "R", "NC-17", "TV-Y", "TV-Y7", "TV-G", "TV-PG", "TV-14", "TV-MA"])
         pick("Advisory Rating", $item.metadata.advisory, ["None", "Clean", "Explicit"])
         pick("Definition", $item.metadata.definition, ["", "SD", "HD 720p", "HD 1080p", "4K"])
         row("Artwork", top: true) {

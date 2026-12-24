@@ -56,6 +56,7 @@ enum PeopleField: String, CaseIterable, Identifiable {
 }
 
 struct Metadata: Equatable {
+    /// For TV shows this is the episode title, and empty when it isn't known.
     var name: String
     var year = ""
     var show = ""
@@ -222,6 +223,7 @@ struct VideoDraft {
         if let number = parsed.number {
             info.kind = "TV Show"
             info.show = parsed.name
+            info.name = ""
             info.season = String(number.season)
             info.episode = String(number.episode)
         }
@@ -345,7 +347,10 @@ final class QueueItem: Identifiable {
         // filename; Load Metadata from File still offers the embedded title.
         let name = original.metadata.name
         file.apply(to: &original.metadata)
-        if name.nonempty != nil { original.metadata.name = name }
+        // An episode's title is only trusted from a file that also names its show.
+        if name.nonempty != nil || (!original.metadata.show.isEmpty && file.tags["show"]?.nonempty == nil) {
+            original.metadata.name = name
+        }
         metadata = original.metadata
         tracks = file.tracks
         originalChapters = file.chapters
@@ -386,10 +391,9 @@ final class QueueItem: Identifiable {
     }
 
     var displayName: String {
-        if metadata.kind == "TV Show", let show = metadata.show.nonempty,
-           let part = metadata.episodeNumber {
-            let title = metadata.name == show || metadata.name.isEmpty ? "" : " · " + metadata.name
-            return show + " · " + part.label + title
+        if metadata.kind == "TV Show", let show = metadata.show.nonempty {
+            let title = metadata.name == show ? nil : metadata.name.nonempty
+            return [show, metadata.episodeNumber?.label, title].compactMap { $0 }.joined(separator: " · ")
         }
         return metadata.name.isEmpty ? original.sourceName : metadata.name
     }

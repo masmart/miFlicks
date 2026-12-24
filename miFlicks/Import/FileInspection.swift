@@ -137,6 +137,7 @@ struct FileInspection {
         if let title = tags["title"]?.nonempty { metadata.name = title }
         if let genre = tags["genre"] { metadata.genre = genre }
         if let description = tags["description"] { metadata.synopsis = description }
+        if let description = tags["seasonDescription"] { metadata.seasonSynopsis = description }
         if let comment = tags["comment"] { metadata.comment = comment }
         if let show = tags["show"]?.nonempty { metadata.show = show }
         if let season = tags["season"] { metadata.season = season }
@@ -168,7 +169,8 @@ extension Metadata {
         sorting.merge(local.sorting) { current, existing in existing.nonempty ?? current }
         useDVDOrder = local.useDVDOrder
         if comment.isEmpty { comment = local.comment }
-        if synopsis.isEmpty { synopsis = local.synopsis }
+        // A plot from an earlier match belongs to another title.
+        if synopsis.isEmpty && local.source == nil { synopsis = local.synopsis }
         if genre.isEmpty { genre = local.genre }
         if releaseDate.isEmpty { releaseDate = local.releaseDate }
         if year.isEmpty { year = local.year }

@@ -86,7 +86,7 @@ actor AppleCatalog {
             }
             record = episode
         }
-        let title = record.trackName?.nonempty ?? parent.artistName?.nonempty ?? hit.title
+        let title = record.trackName?.nonempty ?? (hit.kind == .series ? "" : parent.artistName?.nonempty ?? hit.title)
         let date = String((record.releaseDate ?? "").prefix(10))
         var info = Metadata(name: title, year: date.isEmpty ? hit.year : String(date.prefix(4)))
         info.kind = hit.kind.rawValue
@@ -94,7 +94,8 @@ actor AppleCatalog {
             info.show = parent.artistName?.nonempty ?? hit.title
             if let season = parent.season, number == nil { info.season = String(season) }
         }
-        info.synopsis = record.longDescription?.nonempty ?? record.shortDescription ?? ""
+        let overview = record.longDescription?.nonempty ?? record.shortDescription ?? ""
+        if hit.kind == .series && number == nil { info.seasonSynopsis = overview } else { info.synopsis = overview }
         info.releaseDate = date
         info.genre = record.primaryGenreName ?? parent.primaryGenreName ?? ""
         info.contentRating = record.contentAdvisoryRating ?? parent.contentAdvisoryRating ?? "None"

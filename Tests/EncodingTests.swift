@@ -605,6 +605,33 @@ final class EncodingTests: XCTestCase {
         }
     }
 
+    func testEpisodeTagsReachTheFile() async throws {
+        let folder = try temporaryFolder()
+        let item = try await localItem()
+        item.metadata.changeKind(to: "TV Show")
+        XCTAssertEqual(item.metadata.name, "")
+        XCTAssertNotNil(item.metadata.show.nonempty)
+        item.metadata.show = "How I Met Your Mother"
+        item.metadata.season = "1"
+        item.metadata.episode = "2"
+        item.metadata.seasonSynopsis = "پدری برای فرزندانش تعریف می‌کند"
+        XCTAssertTrue(try XCTUnwrap(EncodingPlan(item)).metadataDocument().contains("title=Episode 2\n"))
+        item.metadata.name = "Purple Giraffe"
+        let result = try await M4VEncoder.encode(XCTUnwrap(EncodingPlan(item)), in: folder) { _ in }
+        let file = await FileInspection.read(result.url)
+        XCTAssertEqual(file.tags["show"], "How I Met Your Mother")
+        XCTAssertEqual(file.tags["title"], "Purple Giraffe")
+        XCTAssertEqual(file.tags["seasonDescription"], item.metadata.seasonSynopsis)
+        // The app's own export keeps its episode title when it is added again.
+        let again = QueueItem(.placeholder(for: "Show.S01E02.m4v"))
+        again.install(file)
+        XCTAssertEqual(again.metadata.name, "Purple Giraffe")
+        item.metadata.name = ""
+        item.metadata.changeKind(to: "Movie")
+        XCTAssertEqual(item.metadata.name, "How I Met Your Mother")
+        XCTAssertEqual(item.metadata.show, "")
+    }
+
     func testSubtitleEncodingFixesOldPersianText() async throws {
         let folder = try temporaryFolder()
         let tool = try XCTUnwrap(M4VEncoder.tool)

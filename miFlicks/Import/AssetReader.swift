@@ -81,7 +81,7 @@ enum AssetReader {
         let metadata = (try? await asset.load(.metadata)) ?? []
         let keys = [
             "©nam": "title", "©cmt": "comment", "©gen": "genre", "©day": "date", "©too": "encoder",
-            "ldes": "description", "desc": "description", "©enc": "encodedby", "©alb": "Album",
+            "ldes": "description", "desc": "description", "sdes": "seasonDescription", "©enc": "encodedby", "©alb": "Album",
             "©grp": "Grouping", "©ART": "Artist", "aART": "Album Artist", "©wrt": "Composer",
             "tvnn": "TV Network", "tvsh": "show", "tvsn": "season", "tves": "episode",
             "soal": "Sort Album", "soaa": "Sort Album Artist", "soar": "Sort Artist",

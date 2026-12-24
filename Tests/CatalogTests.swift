@@ -158,9 +158,9 @@ final class CatalogTests: XCTestCase {
             case "/3/search/tv":
                 json = #"{"results":[{"id":4,"name":"Severance","first_air_date":"2022-02-18"}]}"#
             case "/3/tv/4":
-                json = #"{"id":4,"name":"Severance","first_air_date":"2022-02-18","poster_path":"/p.jpg"}"#
+                json = #"{"id":4,"name":"Severance","first_air_date":"2022-02-18","poster_path":"/p.jpg","backdrop_path":"/w.jpg","overview":"About the show","tagline":"Work","vote_average":8.4,"seasons":[{"season_number":0,"overview":""},{"season_number":1,"overview":"About season one"}]}"#
             case "/3/tv/4/season/1/episode/2":
-                json = #"{"id":42,"season_number":1,"episode_number":2,"name":"Half Loop","air_date":"2022-02-18","still_path":"/s.jpg"}"#
+                json = #"{"id":42,"season_number":1,"episode_number":2,"name":"Half Loop","air_date":"2022-02-18","still_path":"/s.jpg","overview":"About the episode","vote_average":6.2}"#
             case "/3/tv/4/season/1/episode/99":
                 return (Data(), 404)
             default:
@@ -175,7 +175,28 @@ final class CatalogTests: XCTestCase {
         XCTAssertEqual(info.name, "Half Loop")
         XCTAssertEqual(info.episode, "2")
         XCTAssertEqual(info.season, "1")
-        XCTAssertEqual(info.images.count, 2)
+        XCTAssertEqual(info.images.count, 3)
+        XCTAssertEqual(info.artwork, .remote(URL(string: "https://image.tmdb.org/t/p/w780/w.jpg")!))
+        XCTAssertEqual(info.synopsis, "About the episode")
+        XCTAssertEqual(info.seasonSynopsis, "About season one")
+        XCTAssertEqual(info.tagline, "")
+        XCTAssertEqual(info.albumRating, 4)
+        XCTAssertEqual(info.rating, 3)
+        // A series picked without an episode leaves the episode fields empty.
+        let hits = try await catalog.search(CatalogQuery(text: "Severance", kind: .series, language: .english))
+        var film = Metadata(name: "Severance", source: .tmdb)
+        film.synopsis = "Plot of a film"
+        let show = try await catalog.resolve(XCTUnwrap(hits.first), language: .english, number: nil, previous: film)
+        XCTAssertEqual(show.name, "")
+        XCTAssertEqual(show.show, "Severance")
+        XCTAssertEqual(show.synopsis, "")
+        XCTAssertEqual(show.seasonSynopsis, "About the show")
+        XCTAssertEqual(show.rating, 0)
+        XCTAssertEqual(show.albumRating, 4)
+        let item = QueueItem(.placeholder(for: "Severance.mkv"))
+        item.applyMatch(show)
+        XCTAssertEqual(item.queueTitle, "Severance")
+        XCTAssertEqual(item.exportTitle, "Severance")
         do {
             _ = try await catalog.identify(.placeholder(for: "Severance.S01E99.mkv"))
             XCTFail("A missing episode must not silently become a season")

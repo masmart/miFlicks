@@ -72,16 +72,16 @@ actor TVDBClient {
         let path = "series/\(hit.key)"
         let series = try await get(Series.self, path: path + "/extended")
         guard series.id == hit.key else { throw CatalogError.badResponse }
-        var info = Metadata(name: hit.title, year: hit.year)
+        var info = Metadata(name: "", year: hit.year)
         info.show = hit.title
         info.kind = MediaKind.series.rawValue
         info.releaseDate = series.firstAired ?? ""
         info.genre = series.genres?.first?.name ?? ""
-        info.synopsis = hit.overview.nonempty ?? series.overview ?? ""
+        info.seasonSynopsis = hit.overview.nonempty ?? series.overview ?? ""
         var seen = Set<String>()
         let names = (series.characters ?? []).compactMap { $0.personName?.nonempty }
         info.people[.actors] = Array(names.filter { seen.insert($0).inserted }.prefix(25))
-        var images = [URL]()
+        var still: URL?
 
         if let number {
             let params = ["season": String(number.season), "episodeNumber": String(number.episode), "page": "0"]
@@ -102,10 +102,10 @@ actor TVDBClient {
             if let absolute = episode.absoluteNumber, absolute > 0 {
                 info.sorting["Absolute Episode Number"] = String(absolute)
             }
-            info.name = translation?.name?.nonempty ?? episode.name?.nonempty ?? hit.title
-            info.synopsis = translation?.overview?.nonempty ?? episode.overview?.nonempty ?? info.synopsis
+            info.name = translation?.name?.nonempty ?? episode.name?.nonempty ?? ""
+            info.synopsis = translation?.overview?.nonempty ?? episode.overview?.nonempty ?? ""
             info.releaseDate = episode.aired?.nonempty ?? info.releaseDate
-            if let url = image(episode.image) { images.append(url) }
+            still = image(episode.image)
         }
         if info.releaseDate.count >= 4 { info.year = String(info.releaseDate.prefix(4)) }
 
@@ -119,7 +119,9 @@ actor TVDBClient {
             return a == b ? left.offset < right.offset : a > b
         }.map { $0.element }
         let wide = candidates.filter { ($0.width ?? 0) > ($0.height ?? 0) }
-        images += wide.compactMap { image($0.image) }
+        // Episodes share the show's cover. The still follows it in the gallery.
+        var images = wide.compactMap { image($0.image) }
+        if let still { images.insert(still, at: min(1, images.count)) }
         let posters = [image(series.image)].compactMap { $0 } + candidates.compactMap { image($0.image) }
         info.setImages(images, posters: posters)
         return info

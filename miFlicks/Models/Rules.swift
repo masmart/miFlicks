@@ -210,14 +210,14 @@ enum RuleEngine {
         case .definition: item.metadata.definition = action.value
         case .name: item.metadata.name = expand(action.value, for: item)
         case .show: item.metadata.show = expand(action.value, for: item)
-        case .kind: item.metadata.kind = action.value
+        case .kind: item.metadata.changeKind(to: action.value)
         case .genre: item.metadata.genre = expand(action.value, for: item)
         case .comment: item.metadata.comment = expand(action.value, for: item)
         case .threeDigits:
             guard let match = MediaTitle.threeDigitEpisode(item.original.sourceName) else { return }
             item.metadata.kind = "TV Show"
             item.metadata.show = match.show
-            item.metadata.name = match.show
+            item.metadata.name = ""
             item.metadata.season = String(match.number.season)
             item.metadata.episode = String(match.number.episode)
         case .wideArtwork: item.prefersWideArtwork = true

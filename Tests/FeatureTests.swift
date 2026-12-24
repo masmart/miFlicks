@@ -135,13 +135,16 @@ final class FeatureTests: XCTestCase {
         XCTAssertEqual(item.metadata.show, "Series")
         XCTAssertEqual(item.metadata.episode, "4")
         item.applyMetadata(from: .filename, mode: .load)
-        XCTAssertEqual(item.metadata.name, "Series")
+        XCTAssertEqual(item.metadata.name, "")
+        XCTAssertEqual(item.metadata.show, "Series")
+        XCTAssertEqual(item.queueTitle, "Series · S02E04")
         XCTAssertEqual(item.metadata.definition, "HD 720p")
         XCTAssertEqual(item.metadata.genre, "")
         XCTAssertEqual(item.chapters.first?.title, "Renamed")
         XCTAssertEqual(item.tracks.first?.enabled, false)
         XCTAssertEqual(item.output.preset, .hd)
-        XCTAssertEqual(item.original.metadata.name, "Series")
+        XCTAssertEqual(item.original.metadata.name, "", "An embedded title isn’t an episode title")
+        XCTAssertEqual(item.original.metadata.show, "Series")
     }
 
     func testSortingGenreAndRepeatableRules() {

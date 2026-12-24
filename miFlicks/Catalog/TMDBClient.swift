@@ -107,19 +107,25 @@ struct TMDBClient {
         }
         let title = item.displayTitle ?? hit.title
         let date = episode?.air_date?.nonempty ?? item.date
-        var info = Metadata(name: episode?.displayTitle ?? title,
+        var info = Metadata(name: movie ? title : episode?.displayTitle ?? "",
                             year: date.isEmpty ? hit.year : String(date.prefix(4)))
         info.kind = hit.kind.rawValue
         info.show = movie ? "" : title
-        info.synopsis = episode?.overview?.nonempty ?? item.overview?.nonempty ?? hit.overview
-        info.tagline = item.tagline?.nonempty ?? String(info.synopsis.prefix(120))
+        let overview = item.overview?.nonempty ?? hit.overview
+        if movie {
+            info.synopsis = overview
+            info.tagline = item.tagline?.nonempty ?? String(overview.prefix(120))
+        } else {
+            info.synopsis = episode?.overview ?? ""
+            let season = item.seasons?.first { $0.season_number == number?.season }
+            info.seasonSynopsis = season?.overview?.nonempty ?? overview
+            info.albumRating = Self.stars(item.vote_average)
+        }
         info.sorting["Studio"] = item.production_companies?.first?.name.nonempty
         info.sorting["TV Network"] = item.networks?.first?.name.nonempty
         info.releaseDate = date
         info.genre = item.genres?.first?.name ?? ""
-        if let value = (episode?.vote_average ?? item.vote_average), value > 0 {
-            info.rating = Int((min(10, value) / 2).rounded())
-        }
+        info.rating = Self.stars(movie ? item.vote_average : episode?.vote_average)
         if movie {
             let ratings = [country, "US"].compactMap { code in
                 item.release_dates?.results.first { $0.iso_3166_1 == code }?
@@ -149,7 +155,10 @@ struct TMDBClient {
         let sceneURLs = stills.prefix(8).compactMap { image($0, size: "w300") }
         let wideURLs = backdrops.prefix(30).compactMap { image($0, size: "w780") }
         let posterURLs = posters.prefix(24).compactMap { image($0, size: "w500") }
-        info.setImages(sceneURLs + wideURLs, posters: posterURLs)
+        // Episodes share the show's cover. Their stills follow it in the gallery.
+        var images = wideURLs
+        images.insert(contentsOf: sceneURLs, at: min(1, images.count))
+        info.setImages(images, posters: posterURLs)
         return info
     }
 
@@ -174,6 +183,10 @@ struct TMDBClient {
             return left < right
         }
         return order.compactMap { images[$0].file_path }
+    }
+
+    private static func stars(_ average: Double?) -> Int {
+        average.map { Int((min(10, max(0, $0)) / 2).rounded()) } ?? 0
     }
 
     private func names(_ people: [Person]) -> [String] {
@@ -206,6 +219,10 @@ struct TMDBClient {
         let release_dates: [Release]
     }
     private struct Releases: Decodable { let results: [Territory] }
+    private struct Season: Decodable {
+        let season_number: Int?
+        let overview: String?
+    }
     private struct Rating: Decodable { let iso_3166_1, rating: String? }
     private struct Ratings: Decodable { let results: [Rating] }
 
@@ -221,6 +238,7 @@ struct TMDBClient {
         let images: Images?
         let release_dates: Releases?
         let content_ratings: Ratings?
+        let seasons: [Season]?
 
         var original: String { original_title?.nonempty ?? original_name?.nonempty ?? "" }
         var displayTitle: String? { title?.nonempty ?? name?.nonempty ?? original.nonempty }

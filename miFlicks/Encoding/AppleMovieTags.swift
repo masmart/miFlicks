@@ -32,6 +32,10 @@ struct AppleMovieTags {
         self.links = links
         let tool = metadata.advanced["Encoding Tool"]?.nonempty ?? Self.encoder
         var tags = Self.atom("©too", Self.textData(Data(tool.utf8)))
+        // The MP4 muxer has no season description either.
+        if metadata.kind == "TV Show", let text = metadata.seasonSynopsis.nonempty {
+            tags += Self.atom("sdes", Self.textData(Data(text.utf8)))
+        }
         var credits: [String: Any] = [:]
         for (key, role) in Self.roles {
             var names = metadata.people[role] ?? []
@@ -54,7 +58,7 @@ struct AppleMovieTags {
 
     // One 8-byte item header plus the 16-byte UTF-8 data header.
     var reservation: String {
-        // Without credits the slot is only as long as the encoding tool.
+        // Without other tags the slot is only as long as the encoding tool.
         let length = replacement.count - 24 + linkBytes
         return "miFlicks-reserved-".padding(toLength: length, withPad: "x", startingAt: 0)
     }

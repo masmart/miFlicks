@@ -52,6 +52,19 @@ extension Metadata {
         return EpisodeNumber(season: season, episode: episode)
     }
 
+    /// The title of a film becomes the show of a series, whose name is the episode title.
+    mutating func changeKind(to value: String) {
+        let wasSeries = kind == "TV Show"
+        kind = value
+        if value == "TV Show" && !wasSeries && show.nonempty == nil {
+            show = name
+            name = ""
+        } else if value != "TV Show" && wasSeries && name.nonempty == nil {
+            name = show
+            show = ""
+        }
+    }
+
     /// Local sources contain no remote identities, images or user ratings.
     mutating func fillMissing(from incoming: Metadata) {
         let canAdoptSeries = kind == "Movie" && catalogID == nil && show.isEmpty
